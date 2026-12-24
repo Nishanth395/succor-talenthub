@@ -1,3 +1,5 @@
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, Request
 
 from app.core.auth import VerifiedCaller, require_service_auth
@@ -17,7 +19,7 @@ meta_router = APIRouter(prefix="/v1/meta", tags=["metadata"])
 @health_router.get("/healthz", response_model=HealthResponse)
 async def healthz(
     request: Request,
-    settings: Settings = Depends(get_settings),
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> HealthResponse:
     """Liveness probe for Cloud Run."""
     request_id = getattr(request.state, "request_id", "req_unknown")
@@ -34,8 +36,8 @@ async def healthz(
 @meta_router.get("/providers", response_model=ProviderStatusResponse)
 async def provider_status(
     request: Request,
-    _caller: VerifiedCaller = Depends(require_service_auth),
-    settings: Settings = Depends(get_settings),
+    _caller: Annotated[VerifiedCaller, Depends(require_service_auth)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> ProviderStatusResponse:
     """Protected diagnostic endpoint exposing configured AI provider metadata (no secrets)."""
     request_id = getattr(request.state, "request_id", "req_unknown")

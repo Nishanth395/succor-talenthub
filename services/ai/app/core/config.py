@@ -6,7 +6,7 @@ from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _PLACEHOLDER_MARKERS = ("CHANGE_ME", "YOUR-GCP-PROJECT-ID", "LOCAL_DEV_ONLY")
-_LOCAL_HOSTS = {"localhost", "127.0.0.1", "0.0.0.0", "::1"}
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "0.0.0.0", "::1"}  # noqa: S104 (denylist, not socket bind)
 
 
 def _contains_placeholder(value: str) -> bool:
@@ -126,9 +126,7 @@ class Settings(BaseSettings):
             )
 
         if errors:
-            raise ValueError(
-                f"Invalid {self.app_env} configuration: " + "; ".join(errors)
-            )
+            raise ValueError(f"Invalid {self.app_env} configuration: " + "; ".join(errors))
         return self
 
     @property

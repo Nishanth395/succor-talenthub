@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import Annotated
 
 from fastapi import Depends, Header
 from google.auth.transport import requests as google_requests
@@ -21,7 +22,7 @@ class VerifiedCaller:
 
 
 def _verify_google_oidc_token(token: str, audience: str) -> dict[str, object]:
-    claims = id_token.verify_oauth2_token(
+    claims = id_token.verify_oauth2_token(  # type: ignore[no-untyped-call]
         token,
         _GOOGLE_AUTH_REQUEST,
         audience=audience,
@@ -30,8 +31,8 @@ def _verify_google_oidc_token(token: str, audience: str) -> dict[str, object]:
 
 
 def require_service_auth(
-    authorization: str | None = Header(default=None),
-    settings: Settings = Depends(get_settings),
+    settings: Annotated[Settings, Depends(get_settings)],
+    authorization: Annotated[str | None, Header()] = None,
 ) -> VerifiedCaller:
     """Enforces fail-closed Google-signed OIDC authentication for private AI endpoints.
 

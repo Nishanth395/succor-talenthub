@@ -128,7 +128,9 @@ def test_rejects_unverified_service_identity() -> None:
         )
 
     assert response.status_code == 401
-    assert response.json()["error"]["message"] == "Caller service identity is missing or unverified."
+    assert (
+        response.json()["error"]["message"] == "Caller service identity is missing or unverified."
+    )
 
 
 def test_rejects_unauthorized_invoker_service_account() -> None:
@@ -150,9 +152,7 @@ def test_rejects_unauthorized_invoker_service_account() -> None:
 
 
 def test_providers_endpoint_returns_metadata_when_local_auth_disabled() -> None:
-    client = _client_with_settings(
-        Settings(app_env="local", ai_service_auth_required=False)
-    )
+    client = _client_with_settings(Settings(app_env="local", ai_service_auth_required=False))
     response = client.get("/v1/meta/providers")
 
     assert response.status_code == 200
