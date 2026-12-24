@@ -1,8 +1,17 @@
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlparse
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_PLACEHOLDER_MARKERS = ("CHANGE_ME", "YOUR-GCP-PROJECT-ID", "LOCAL_DEV_ONLY")
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "0.0.0.0", "::1"}
+
+
+def _contains_placeholder(value: str) -> bool:
+    upper = value.upper()
+    return any(marker in upper for marker in _PLACEHOLDER_MARKERS)
 
 
 class Settings(BaseSettings):
@@ -46,14 +55,35 @@ class Settings(BaseSettings):
     # Compliance gate: stays False until regional processing & retention checks pass.
     ai_allow_document_processing: bool = False
 
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def normalize_log_level(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip().upper()
+        return value
+
     @field_validator("database_url")
     @classmethod
     def validate_database_url(cls, value: str | None) -> str | None:
-        if value is not None and not (
-            value.startswith("postgresql://") or value.startswith("postgres://")
-        ):
-            raise ValueError("DATABASE_URL must be a valid PostgreSQL connection string.")
-        return value
+        if value is not None:
+            parsed = urlparse(value.strip())
+            if parsed.scheme not in {"postgresql", "postgres"} or not parsed.hostname:
+                raise ValueError("DATABASE_URL must be a valid PostgreSQL connection string.")
+            return value.strip()
+        return None
+
+    @field_validator("ai_service_audience")
+    @classmethod
+    def validate_audience_url(cls, value: str) -> str:
+        parsed = urlparse(value.strip())
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+            raise ValueError("AI_SERVICE_AUDIENCE must be a valid http(s) URL.")
+        return value.strip()
+
+    @field_validator("ai_allowed_invokers")
+    @classmethod
+    def normalize_invokers(cls, value: list[str]) -> list[str]:
+        return [entry.strip().lower() for entry in value if entry and entry.strip()]
 
     @field_validator("ai_embedding_model")
     @classmethod
@@ -61,9 +91,45 @@ class Settings(BaseSettings):
         if value is None:
             return None
         cleaned = value.strip()
-        if not cleaned or cleaned.upper().startswith("CHANGE_ME"):
+        if not cleaned or _contains_placeholder(cleaned):
             return None
         return cleaned
+
+    @model_validator(mode="after")
+    def validate_deployed_environment(self) -> "Settings":
+        if self.app_env not in {"staging", "production"}:
+            return self
+
+        errors: list[str] = []
+
+        if not self.gcp_project_id or _contains_placeholder(self.gcp_project_id):
+            errors.append("GCP_PROJECT_ID must be set to a valid project ID.")
+
+        if not self.database_url or _contains_placeholder(self.database_url):
+            errors.append("DATABASE_URL must be set without placeholder values.")
+
+        if not self.ai_service_auth_required:
+            errors.append("AI_SERVICE_AUTH_REQUIRED must be true in staging/production.")
+
+        parsed_aud = urlparse(self.ai_service_audience)
+        if parsed_aud.scheme != "https" or (parsed_aud.hostname or "").lower() in _LOCAL_HOSTS:
+            errors.append("AI_SERVICE_AUDIENCE must be a non-localhost HTTPS URL.")
+
+        if not self.ai_allowed_invokers:
+            errors.append(
+                "AI_ALLOWED_INVOKERS must explicitly list authorized service account emails."
+            )
+
+        if self.ai_allow_document_processing and not self.is_embedding_configured:
+            errors.append(
+                "AI_EMBEDDING_MODEL must be configured when AI_ALLOW_DOCUMENT_PROCESSING is true."
+            )
+
+        if errors:
+            raise ValueError(
+                f"Invalid {self.app_env} configuration: " + "; ".join(errors)
+            )
+        return self
 
     @property
     def is_embedding_configured(self) -> bool:

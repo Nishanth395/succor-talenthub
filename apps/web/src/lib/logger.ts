@@ -79,4 +79,17 @@ export function createLogger(service = "talenthub-web", minLevel: LogLevel = "in
   };
 }
 
-export const logger = createLogger("talenthub-web", (process.env.LOG_LEVEL as LogLevel) || "info");
+export function parseLogLevel(raw: string | undefined): LogLevel {
+  const normalized = raw?.trim().toLowerCase();
+  if (
+    normalized === "debug" ||
+    normalized === "info" ||
+    normalized === "warn" ||
+    normalized === "error"
+  ) {
+    return normalized;
+  }
+  return "info";
+}
+
+export const logger = createLogger("talenthub-web", parseLogLevel(process.env.LOG_LEVEL));

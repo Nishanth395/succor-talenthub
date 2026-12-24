@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { redactSensitiveData } from "@/lib/logger";
+import { parseLogLevel, redactSensitiveData } from "@/lib/logger";
+
+describe("parseLogLevel", () => {
+  it("normalizes valid log levels and falls back to info for invalid values", () => {
+    expect(parseLogLevel("DEBUG")).toBe("debug");
+    expect(parseLogLevel(" warn ")).toBe("warn");
+    expect(parseLogLevel("ERROR")).toBe("error");
+    expect(parseLogLevel("verbose")).toBe("info");
+    expect(parseLogLevel(undefined)).toBe("info");
+  });
+});
 
 describe("redactSensitiveData", () => {
   it("redacts tokens, secrets, passwords, and resume text recursively", () => {

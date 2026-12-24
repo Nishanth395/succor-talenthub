@@ -24,12 +24,13 @@
     "db:migrate": "node db/scripts/migrate.mjs up",
     "db:status": "node db/scripts/migrate.mjs status",
     "db:rollback:test": "node db/scripts/migrate.mjs rollback-test",
-    "ai:test": "python -m pytest services/ai/tests",
-    "ai:lint": "python -m ruff check services/ai",
-    "ai:format:check": "python -m ruff format --check services/ai",
-    "ai:typecheck": "python -m mypy services/ai/app",
-    "check:web": "npm run format:check && npm run lint && npm run typecheck && npm run test",
-    "check:all": "npm run check:web && npm run ai:lint && npm run ai:typecheck && npm run ai:test"
+    "ai:test": "python -m pytest -c services/ai/pyproject.toml services/ai/tests",
+    "ai:lint": "python -m ruff check --config services/ai/pyproject.toml services/ai",
+    "ai:format:check": "python -m ruff format --check --config services/ai/pyproject.toml services/ai",
+    "ai:typecheck": "python -m mypy --config-file services/ai/pyproject.toml services/ai/app",
+    "check:web": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build",
+    "check:ai": "npm run ai:lint && npm run ai:format:check && npm run ai:typecheck && npm run ai:test",
+    "check:all": "npm run check:web && npm run check:ai"
   },
   "devDependencies": {
     "prettier": "^3.5.3",

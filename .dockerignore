@@ -1,0 +1,45 @@
+# Version control & editor metadata
+.git
+.github
+.gitignore
+.gitattributes
+.editorconfig
+.vscode
+.idea
+
+# Environment files & credentials (never bake into images)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*service-account*.json
+*credentials*.json
+
+# Dependencies & caches
+node_modules
+**/node_modules
+.venv
+venv
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.ruff_cache
+**/.mypy_cache
+
+# Build outputs & tests
+**/.next
+**/out
+**/dist
+**/build
+**/coverage
+**/tests
+
+# Infrastructure & docs (not required at runtime)
+infra
+docs
+*.md
+docker-compose.yml
+*.log
+.DS_Store
+Thumbs.db

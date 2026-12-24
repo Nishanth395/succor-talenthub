@@ -1,3 +1,6 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -15,6 +18,13 @@ from app.core.errors import (
 from app.core.logging import configure_logging
 
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    # Fail fast during startup if environment settings are invalid for staging/production.
+    get_settings()
+    yield
+
+
 def create_app() -> FastAPI:
     settings = get_settings()
     configure_logging(settings.log_level)
@@ -22,6 +32,7 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title="Succor TalentHub AI Service",
         version="0.1.0",
+        lifespan=lifespan,
         docs_url="/docs" if settings.app_env == "local" else None,
         redoc_url=None,
         openapi_url="/openapi.json" if settings.app_env == "local" else None,

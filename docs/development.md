@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - Node.js >= 22 (detected: `v24.14.0`) & npm >= 10 (detected: `11.9.0`)
-- Python >= 3.11 (detected: `3.13.5`)
+- Python >= 3.13 (detected: `3.13.5`)
 - Docker Desktop (for local PostgreSQL 16 + `pgvector`)
 
 ---
@@ -17,9 +17,11 @@ cp .env.example apps/web/.env.local
 cp .env.example services/ai/.env
 ```
 
-Key AI configuration notes:
+Key configuration notes:
+- `LOG_LEVEL` accepts case-insensitive values (`INFO` / `info`, `DEBUG` / `debug`, etc.).
 - `AI_LLM_MODEL` defaults to `gemini-3.8-flash` (proposed; verify availability, billing, quotas, and data residency in `asia-south1`).
 - `AI_EMBEDDING_MODEL` has no hardcoded default — set explicitly after verification.
+- `AI_ALLOWED_INVOKERS` MUST list authorized service account emails whenever OIDC auth is enabled (empty allowlist fails closed).
 - `AI_ALLOW_DOCUMENT_PROCESSING` stays `false` until compliance checks are signed off.
 
 ---
@@ -27,8 +29,9 @@ Key AI configuration notes:
 ## 2. Install Dependencies
 
 ```bash
-# Monorepo root (installs apps/web + Prettier tooling)
+# Monorepo root (installs apps/web + Prettier tooling and generates package-lock.json)
 npm install
+# Commit the generated package-lock.json — Docker builds and CI require it for `npm ci`.
 
 # FastAPI AI service (recommended inside a virtualenv)
 cd services/ai
@@ -49,13 +52,21 @@ docker compose up -d postgres
 # Export DATABASE_URL in your shell (PowerShell example)
 $env:DATABASE_URL="postgresql://talenthub_app:local_dev_only_change_me@127.0.0.1:5432/talenthub"
 
-# Verify migration apply & rollback safety (dev-only)
+# Verify Drizzle journal & baseline snapshot consistency
+npm run db:check
+
+# Verify apply -> rollback -> reapply inside a rolled-back transaction (DB unchanged)
 npm run db:rollback:test
 
-# Apply pending migrations explicitly
+# Apply pending migrations explicitly (protected by PostgreSQL advisory lock)
 npm run db:migrate
 npm run db:status
+
+# Verify rollback -> reapply when the migration is already applied
+npm run db:rollback:test
 ```
+
+See [db/migrations/README.md](../db/migrations/README.md) for custom SQL migration workflow (`drizzle-kit generate --custom`).
 
 ---
 
@@ -78,16 +89,10 @@ uvicorn app.main:app --reload --port 8000
 ## 5. Quality Checks & Tests
 
 ```bash
-# Web checks
-npm run format:check
-npm run lint
-npm run typecheck
-npm run test
-npm run build
+# Individual suites (same commands CI runs)
+npm run check:web   # format:check + lint + typecheck + test + build
+npm run check:ai    # ruff check + ruff format --check + mypy (strict) + pytest
 
-# AI service checks
-npm run ai:lint
-npm run ai:format:check
-npm run ai:typecheck
-npm run ai:test
+# Full repository verification
+npm run check:all
 ```

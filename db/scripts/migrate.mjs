@@ -4,7 +4,8 @@
  *
  * Rules:
  * - Never imported or executed automatically during Next.js app startup.
- * - Tracks applied migrations in `schema_migrations`.
+ * - Acquires a PostgreSQL advisory lock to prevent concurrent migration races.
+ * - Tracks applied migrations and SHA-256 checksums in `schema_migrations`.
  * - Wraps each migration in a database transaction.
  * - Supports `status`, `up`, and `rollback-test` (dev-only).
  *
@@ -21,6 +22,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const migrationsDir = path.resolve(__dirname, "..", "migrations");
 const downDir = path.join(migrationsDir, "down");
 
+// Fixed 64-bit advisory lock key reserved for Succor TalentHub migrations.
+const MIGRATION_LOCK_KEY = "73920184629104521";
+
 const require = createRequire(path.join(__dirname, "..", "..", "apps", "web", "package.json"));
 
 function loadPg() {
@@ -35,14 +39,25 @@ function sha256(content) {
   return createHash("sha256").update(content, "utf8").digest("hex");
 }
 
-function getDatabaseUrl() {
-  const url = process.env.DATABASE_URL;
-  if (!url) {
+function validateDatabaseUrl(url) {
+  if (!url || !url.trim()) {
     throw new Error(
       "DATABASE_URL is required. Copy .env.example and export DATABASE_URL before running migrations.",
     );
   }
-  return url;
+  const trimmed = url.trim();
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error("DATABASE_URL is not a valid URL.");
+  }
+  if (parsed.protocol !== "postgres:" && parsed.protocol !== "postgresql:") {
+    throw new Error(
+      `Invalid DATABASE_URL protocol '${parsed.protocol}'. Expected 'postgres:' or 'postgresql:'.`,
+    );
+  }
+  return trimmed;
 }
 
 async function listMigrationFiles() {
@@ -50,7 +65,7 @@ async function listMigrationFiles() {
   return entries
     .filter((entry) => entry.isFile() && entry.name.endsWith(".sql"))
     .map((entry) => entry.name)
-    .sort();
+    .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
 }
 
 async function ensureTrackingTable(client) {
@@ -68,6 +83,19 @@ async function getAppliedMigrations(client) {
     "SELECT filename, checksum, applied_at FROM schema_migrations ORDER BY filename ASC",
   );
   return new Map(rows.map((r) => [r.filename, r]));
+}
+
+async function withAdvisoryLock(client, fn) {
+  await client.query("SELECT pg_advisory_lock($1::bigint)", [MIGRATION_LOCK_KEY]);
+  try {
+    return await fn();
+  } finally {
+    try {
+      await client.query("SELECT pg_advisory_unlock($1::bigint)", [MIGRATION_LOCK_KEY]);
+    } catch {
+      // Connection teardown automatically releases session-level advisory locks.
+    }
+  }
 }
 
 async function runStatus(client) {
@@ -91,42 +119,44 @@ async function runStatus(client) {
 }
 
 async function runUp(client) {
-  await ensureTrackingTable(client);
-  const files = await listMigrationFiles();
-  const applied = await getAppliedMigrations(client);
-  let count = 0;
+  await withAdvisoryLock(client, async () => {
+    await ensureTrackingTable(client);
+    const files = await listMigrationFiles();
+    const applied = await getAppliedMigrations(client);
+    let count = 0;
 
-  for (const file of files) {
-    const sql = await readFile(path.join(migrationsDir, file), "utf8");
-    const checksum = sha256(sql);
-    const existing = applied.get(file);
+    for (const file of files) {
+      const sql = await readFile(path.join(migrationsDir, file), "utf8");
+      const checksum = sha256(sql);
+      const existing = applied.get(file);
 
-    if (existing) {
-      if (existing.checksum !== checksum) {
-        throw new Error(
-          `Checksum mismatch for already-applied migration '${file}'. Create a new forward migration instead.`,
-        );
+      if (existing) {
+        if (existing.checksum !== checksum) {
+          throw new Error(
+            `Checksum mismatch for already-applied migration '${file}'. Create a new forward migration instead.`,
+          );
+        }
+        continue;
       }
-      continue;
+
+      await client.query("BEGIN");
+      try {
+        await client.query(sql);
+        await client.query("INSERT INTO schema_migrations (filename, checksum) VALUES ($1, $2)", [
+          file,
+          checksum,
+        ]);
+        await client.query("COMMIT");
+        console.log(`Applied: ${file}`);
+        count += 1;
+      } catch (err) {
+        await client.query("ROLLBACK");
+        throw err;
+      }
     }
 
-    await client.query("BEGIN");
-    try {
-      await client.query(sql);
-      await client.query("INSERT INTO schema_migrations (filename, checksum) VALUES ($1, $2)", [
-        file,
-        checksum,
-      ]);
-      await client.query("COMMIT");
-      console.log(`Applied: ${file}`);
-      count += 1;
-    } catch (err) {
-      await client.query("ROLLBACK");
-      throw err;
-    }
-  }
-
-  console.log(count === 0 ? "No pending migrations." : `Applied ${count} migration(s).`);
+    console.log(count === 0 ? "No pending migrations." : `Applied ${count} migration(s).`);
+  });
 }
 
 async function runRollbackTest(client) {
@@ -134,30 +164,64 @@ async function runRollbackTest(client) {
     throw new Error("rollback-test is strictly forbidden in production.");
   }
 
-  await ensureTrackingTable(client);
-  const files = await listMigrationFiles();
-  if (files.length === 0) {
-    console.log("No migrations found.");
-    return;
-  }
+  await withAdvisoryLock(client, async () => {
+    await ensureTrackingTable(client);
+    const files = await listMigrationFiles();
+    if (files.length === 0) {
+      console.log("No migrations found.");
+      return;
+    }
 
-  const target = files[files.length - 1];
-  const upSql = await readFile(path.join(migrationsDir, target), "utf8");
-  const downName = target.replace(/\.sql$/, ".down.sql");
-  const downSql = await readFile(path.join(downDir, downName), "utf8");
+    const target = files[files.length - 1];
+    const applied = await getAppliedMigrations(client);
+    const alreadyApplied = applied.has(target);
+    const upSql = await readFile(path.join(migrationsDir, target), "utf8");
+    const checksum = sha256(upSql);
+    const downName = target.replace(/\.sql$/, ".down.sql");
+    const downSql = await readFile(path.join(downDir, downName), "utf8");
 
-  console.log(`Testing apply -> rollback -> re-apply for ${target} (in a transaction check)...`);
+    if (alreadyApplied && applied.get(target).checksum !== checksum) {
+      throw new Error(
+        `Checksum mismatch for already-applied migration '${target}'. Resolve drift before testing rollback.`,
+      );
+    }
 
-  await client.query("BEGIN");
-  try {
-    await client.query(upSql);
-    await client.query(downSql);
-    await client.query("ROLLBACK");
-    console.log(`Verified: ${target} applied and rolled back cleanly via ${downName}.`);
-  } catch (err) {
-    await client.query("ROLLBACK");
-    throw err;
-  }
+    console.log(
+      `Testing ${alreadyApplied ? "rollback -> reapply" : "apply -> rollback -> reapply"} for ${target} (database will remain unchanged)...`,
+    );
+
+    await client.query("BEGIN");
+    try {
+      // 1. Apply (skip only if already applied in DB; otherwise verify initial apply)
+      if (!alreadyApplied) {
+        await client.query(upSql);
+        await client.query("INSERT INTO schema_migrations (filename, checksum) VALUES ($1, $2)", [
+          target,
+          checksum,
+        ]);
+      }
+
+      // 2. Rollback
+      await client.query(downSql);
+      await client.query("DELETE FROM schema_migrations WHERE filename = $1", [target]);
+
+      // 3. Reapply
+      await client.query(upSql);
+      await client.query("INSERT INTO schema_migrations (filename, checksum) VALUES ($1, $2)", [
+        target,
+        checksum,
+      ]);
+
+      // Always roll back the outer transaction so DB state is unchanged.
+      await client.query("ROLLBACK");
+      console.log(
+        `Verified: ${target} passed ${alreadyApplied ? "rollback -> reapply" : "apply -> rollback -> reapply"} cleanly via ${downName}.`,
+      );
+    } catch (err) {
+      await client.query("ROLLBACK");
+      throw err;
+    }
+  });
 }
 
 async function main() {
@@ -166,8 +230,9 @@ async function main() {
     throw new Error(`Unknown command '${command}'. Use: status | up | rollback-test`);
   }
 
+  const databaseUrl = validateDatabaseUrl(process.env.DATABASE_URL);
   const { Client } = loadPg();
-  const client = new Client({ connectionString: getDatabaseUrl() });
+  const client = new Client({ connectionString: databaseUrl });
   await client.connect();
   try {
     if (command === "status") await runStatus(client);
