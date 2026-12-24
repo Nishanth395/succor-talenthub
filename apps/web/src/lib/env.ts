@@ -77,10 +77,7 @@ const serverEnvSchema = z
       addIssue("GCP_PROJECT_ID", "Required without placeholder values in staging/production.");
     }
     if (!env.GCS_RESUMES_BUCKET || containsPlaceholder(env.GCS_RESUMES_BUCKET)) {
-      addIssue(
-        "GCS_RESUMES_BUCKET",
-        "Required without placeholder values in staging/production.",
-      );
+      addIssue("GCS_RESUMES_BUCKET", "Required without placeholder values in staging/production.");
     }
     if (!env.IDENTITY_PLATFORM_ISSUER || containsPlaceholder(env.IDENTITY_PLATFORM_ISSUER)) {
       addIssue("IDENTITY_PLATFORM_ISSUER", "Required in staging/production.");
@@ -95,10 +92,7 @@ const serverEnvSchema = z
       addIssue("AI_SERVICE_URL", "Must be a non-localhost HTTPS URL in staging/production.");
     }
     if (isLocalUrl(env.AI_SERVICE_AUDIENCE) || !env.AI_SERVICE_AUDIENCE.startsWith("https://")) {
-      addIssue(
-        "AI_SERVICE_AUDIENCE",
-        "Must be a non-localhost HTTPS URL in staging/production.",
-      );
+      addIssue("AI_SERVICE_AUDIENCE", "Must be a non-localhost HTTPS URL in staging/production.");
     }
     if (isLocalUrl(env.APP_BASE_URL) || !env.APP_BASE_URL.startsWith("https://")) {
       addIssue("APP_BASE_URL", "Must be a non-localhost HTTPS URL in staging/production.");

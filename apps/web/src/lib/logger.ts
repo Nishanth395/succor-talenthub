@@ -46,8 +46,7 @@ export function createLogger(service = "talenthub-web", minLevel: LogLevel = "in
       ? (redactSensitiveData(context) as Record<string, unknown>)
       : undefined;
 
-    const requestId =
-      typeof sanitized?.requestId === "string" ? sanitized.requestId : undefined;
+    const requestId = typeof sanitized?.requestId === "string" ? sanitized.requestId : undefined;
     const actorId = typeof sanitized?.actorId === "string" ? sanitized.actorId : undefined;
 
     const entry: LogEntry = {

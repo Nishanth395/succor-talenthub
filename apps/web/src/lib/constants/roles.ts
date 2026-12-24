@@ -2,13 +2,7 @@
  * Authoritative application role identifiers approved in Phase 0.
  * Server-side authorization enforces these permissions against DB state.
  */
-export const ROLES = [
-  "RECRUITER",
-  "MANAGER",
-  "HR",
-  "ACCOUNT_TEAM",
-  "SUPER_ADMIN",
-] as const;
+export const ROLES = ["RECRUITER", "MANAGER", "HR", "ACCOUNT_TEAM", "SUPER_ADMIN"] as const;
 
 export type RoleCode = (typeof ROLES)[number];
 

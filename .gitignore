@@ -17,6 +17,7 @@ dist/
 build/
 coverage/
 .turbo/
+*.tsbuildinfo
 
 # Environment & secrets (never commit real credentials)
 .env

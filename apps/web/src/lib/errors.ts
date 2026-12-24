@@ -65,7 +65,10 @@ export class ConflictError extends AppError {
   }
 }
 
-export function toErrorEnvelope(err: unknown, requestId: string): {
+export function toErrorEnvelope(
+  err: unknown,
+  requestId: string,
+): {
   status: number;
   body: ErrorEnvelope;
 } {

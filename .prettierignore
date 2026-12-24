@@ -4,6 +4,8 @@ dist/
 build/
 coverage/
 package-lock.json
+apps/web/next-env.d.ts
+*.tsbuildinfo
 __pycache__/
 .venv/
 *.py

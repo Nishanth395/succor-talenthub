@@ -56,7 +56,7 @@ export default function HomePage() {
               <Card key={item.title} className="flex flex-col">
                 <CardHeader className="pb-3">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-md bg-muted text-foreground">
+                    <div className="bg-muted text-foreground flex h-8 w-8 items-center justify-center rounded-md">
                       <Icon className="h-4 w-4" aria-hidden="true" />
                     </div>
                     <StatusBadge status={item.status} />
@@ -65,7 +65,7 @@ export default function HomePage() {
                   <CardDescription>{item.description}</CardDescription>
                 </CardHeader>
                 <CardContent className="mt-auto">
-                  <span className="inline-flex rounded bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground">
+                  <span className="bg-muted text-muted-foreground inline-flex rounded px-2 py-0.5 font-mono text-xs">
                     {item.detail}
                   </span>
                 </CardContent>

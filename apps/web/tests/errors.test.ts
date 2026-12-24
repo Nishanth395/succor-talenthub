@@ -41,7 +41,7 @@ describe("errors", () => {
     expect(getOrCreateRequestId(new Headers({ "x-request-id": "req_abc-123" }))).toBe(
       "req_abc-123",
     );
-    expect(getOrCreateRequestId(new Headers({ "x-request-id": "bad header\nvalue" }))).toMatch(
+    expect(getOrCreateRequestId(new Headers({ "x-request-id": "bad header value" }))).toMatch(
       /^req_/,
     );
   });

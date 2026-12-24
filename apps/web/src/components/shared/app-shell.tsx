@@ -71,7 +71,7 @@ export function AppShell({ children }: AppShellProps) {
               isCurrent
                 ? "bg-sidebar-accent text-sidebar-accent-foreground"
                 : isPlanned
-                  ? "cursor-not-allowed text-muted-foreground opacity-75"
+                  ? "text-muted-foreground cursor-not-allowed opacity-75"
                   : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
             )}
           >
@@ -80,7 +80,7 @@ export function AppShell({ children }: AppShellProps) {
               <span>{item.label}</span>
             </span>
             {isPlanned ? (
-              <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+              <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 font-mono text-[10px]">
                 {item.phase}
               </span>
             ) : null}
@@ -91,24 +91,24 @@ export function AppShell({ children }: AppShellProps) {
   );
 
   return (
-    <div className="flex min-h-screen w-full bg-background text-foreground">
+    <div className="bg-background text-foreground flex min-h-screen w-full">
       {/* Desktop Sidebar */}
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar md:flex">
-        <div className="flex h-14 items-center gap-2.5 border-b border-sidebar-border px-4">
+      <aside className="border-sidebar-border bg-sidebar hidden w-64 shrink-0 flex-col border-r md:flex">
+        <div className="border-sidebar-border flex h-14 items-center gap-2.5 border-b px-4">
           <div
-            className="flex h-8 w-8 items-center justify-center rounded-md bg-primary text-xs font-semibold text-primary-foreground"
+            className="bg-primary text-primary-foreground flex h-8 w-8 items-center justify-center rounded-md text-xs font-semibold"
             aria-hidden="true"
           >
             ST
           </div>
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold leading-tight">Succor TalentHub</p>
-            <p className="truncate text-xs text-muted-foreground">Succor Technology Services</p>
+            <p className="text-muted-foreground truncate text-xs">Succor Technology Services</p>
           </div>
         </div>
         {navigationList}
-        <div className="border-t border-sidebar-border p-4 text-xs text-muted-foreground">
-          <p className="font-medium text-sidebar-foreground">Phase 1 Foundation</p>
+        <div className="border-sidebar-border text-muted-foreground border-t p-4 text-xs">
+          <p className="text-sidebar-foreground font-medium">Phase 1 Foundation</p>
           <p className="mt-0.5">Neutral design tokens active</p>
         </div>
       </aside>
@@ -117,14 +117,14 @@ export function AppShell({ children }: AppShellProps) {
       {mobileMenuOpen ? (
         <div className="fixed inset-0 z-50 flex md:hidden" role="dialog" aria-modal="true">
           <div
-            className="fixed inset-0 bg-foreground/25 backdrop-blur-sm"
+            className="bg-foreground/25 fixed inset-0 backdrop-blur-sm"
             onClick={() => setMobileMenuOpen(false)}
             aria-hidden="true"
           />
-          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col border-r border-sidebar-border bg-sidebar shadow-lg">
-            <div className="flex h-14 items-center justify-between border-b border-sidebar-border px-4">
+          <aside className="border-sidebar-border bg-sidebar relative z-10 flex w-72 max-w-[85vw] flex-col border-r shadow-lg">
+            <div className="border-sidebar-border flex h-14 items-center justify-between border-b px-4">
               <div className="flex items-center gap-2">
-                <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary text-xs font-semibold text-primary-foreground">
+                <div className="bg-primary text-primary-foreground flex h-7 w-7 items-center justify-center rounded-md text-xs font-semibold">
                   ST
                 </div>
                 <span className="text-sm font-semibold">Succor TalentHub</span>
@@ -145,7 +145,7 @@ export function AppShell({ children }: AppShellProps) {
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b bg-background/95 px-4 backdrop-blur sm:px-6">
+        <header className="bg-background/95 sticky top-0 z-30 flex h-14 items-center justify-between border-b px-4 backdrop-blur sm:px-6">
           <div className="flex items-center gap-3">
             <Button
               variant="ghost"
@@ -156,15 +156,13 @@ export function AppShell({ children }: AppShellProps) {
             >
               <Menu className="h-5 w-5" />
             </Button>
-            <span className="text-sm font-medium text-muted-foreground">
-              Workspace Foundation
-            </span>
+            <span className="text-muted-foreground text-sm font-medium">Workspace Foundation</span>
           </div>
-          <div className="flex items-center gap-3 text-xs text-muted-foreground">
-            <span className="hidden rounded-md border bg-muted/50 px-2 py-1 font-mono sm:inline-flex">
+          <div className="text-muted-foreground flex items-center gap-3 text-xs">
+            <span className="bg-muted/50 hidden rounded-md border px-2 py-1 font-mono sm:inline-flex">
               asia-south1
             </span>
-            <span className="rounded-md border px-2 py-1 font-medium text-foreground">
+            <span className="text-foreground rounded-md border px-2 py-1 font-medium">
               Auth: Phase 2
             </span>
           </div>
