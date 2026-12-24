@@ -1,0 +1,12 @@
+node_modules/
+.next/
+dist/
+build/
+coverage/
+package-lock.json
+__pycache__/
+.venv/
+*.py
+*.md
+services/ai/
+db/migrations/

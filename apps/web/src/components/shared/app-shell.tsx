@@ -1,0 +1,177 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import {
+  Briefcase,
+  Building2,
+  ClipboardList,
+  LayoutDashboard,
+  Mail,
+  Menu,
+  Search,
+  ShieldCheck,
+  UserCheck,
+  Users,
+  X,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
+export interface NavItem {
+  label: string;
+  href: string;
+  icon: React.ComponentType<{ className?: string }>;
+  phase: string;
+}
+
+const NAV_ITEMS: NavItem[] = [
+  { label: "Overview", href: "/", icon: LayoutDashboard, phase: "Phase 1" },
+  { label: "Candidates", href: "#candidates", icon: Users, phase: "Phase 3" },
+  { label: "Search", href: "#search", icon: Search, phase: "Phase 4" },
+  { label: "Jobs", href: "#jobs", icon: Briefcase, phase: "Phase 5" },
+  { label: "Accounts", href: "#accounts", icon: Building2, phase: "Phase 5" },
+  { label: "HR & Onboarding", href: "#hr", icon: UserCheck, phase: "Phase 6" },
+  { label: "Integrations", href: "#integrations", icon: Mail, phase: "Phase 7" },
+  { label: "Audit Logs", href: "#audit", icon: ClipboardList, phase: "Phase 6" },
+  { label: "Admin", href: "#admin", icon: ShieldCheck, phase: "Phase 2" },
+];
+
+export interface AppShellProps {
+  children: React.ReactNode;
+}
+
+export function AppShell({ children }: AppShellProps) {
+  const pathname = usePathname();
+  const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
+
+  const navigationList = (
+    <nav aria-label="Main navigation" className="flex flex-1 flex-col gap-1 p-3">
+      {NAV_ITEMS.map((item) => {
+        const Icon = item.icon;
+        const isCurrent = item.href === pathname;
+        const isPlanned = item.href.startsWith("#");
+
+        return (
+          <Link
+            key={item.label}
+            href={item.href}
+            aria-current={isCurrent ? "page" : undefined}
+            aria-disabled={isPlanned || undefined}
+            onClick={(event) => {
+              if (isPlanned) {
+                event.preventDefault();
+              } else {
+                setMobileMenuOpen(false);
+              }
+            }}
+            className={cn(
+              "flex items-center justify-between rounded-md px-3 py-2 text-sm font-medium transition-colors",
+              isCurrent
+                ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                : isPlanned
+                  ? "cursor-not-allowed text-muted-foreground opacity-75"
+                  : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+            )}
+          >
+            <span className="flex items-center gap-2.5">
+              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{item.label}</span>
+            </span>
+            {isPlanned ? (
+              <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                {item.phase}
+              </span>
+            ) : null}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+
+  return (
+    <div className="flex min-h-screen w-full bg-background text-foreground">
+      {/* Desktop Sidebar */}
+      <aside className="hidden w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar md:flex">
+        <div className="flex h-14 items-center gap-2.5 border-b border-sidebar-border px-4">
+          <div
+            className="flex h-8 w-8 items-center justify-center rounded-md bg-primary text-xs font-semibold text-primary-foreground"
+            aria-hidden="true"
+          >
+            ST
+          </div>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold leading-tight">Succor TalentHub</p>
+            <p className="truncate text-xs text-muted-foreground">Succor Technology Services</p>
+          </div>
+        </div>
+        {navigationList}
+        <div className="border-t border-sidebar-border p-4 text-xs text-muted-foreground">
+          <p className="font-medium text-sidebar-foreground">Phase 1 Foundation</p>
+          <p className="mt-0.5">Neutral design tokens active</p>
+        </div>
+      </aside>
+
+      {/* Mobile Drawer Overlay */}
+      {mobileMenuOpen ? (
+        <div className="fixed inset-0 z-50 flex md:hidden" role="dialog" aria-modal="true">
+          <div
+            className="fixed inset-0 bg-foreground/25 backdrop-blur-sm"
+            onClick={() => setMobileMenuOpen(false)}
+            aria-hidden="true"
+          />
+          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col border-r border-sidebar-border bg-sidebar shadow-lg">
+            <div className="flex h-14 items-center justify-between border-b border-sidebar-border px-4">
+              <div className="flex items-center gap-2">
+                <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary text-xs font-semibold text-primary-foreground">
+                  ST
+                </div>
+                <span className="text-sm font-semibold">Succor TalentHub</span>
+              </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Close navigation menu"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+            {navigationList}
+          </aside>
+        </div>
+      ) : null}
+
+      {/* Main Content Area */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b bg-background/95 px-4 backdrop-blur sm:px-6">
+          <div className="flex items-center gap-3">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="md:hidden"
+              aria-label="Open navigation menu"
+              onClick={() => setMobileMenuOpen(true)}
+            >
+              <Menu className="h-5 w-5" />
+            </Button>
+            <span className="text-sm font-medium text-muted-foreground">
+              Workspace Foundation
+            </span>
+          </div>
+          <div className="flex items-center gap-3 text-xs text-muted-foreground">
+            <span className="hidden rounded-md border bg-muted/50 px-2 py-1 font-mono sm:inline-flex">
+              asia-south1
+            </span>
+            <span className="rounded-md border px-2 py-1 font-medium text-foreground">
+              Auth: Phase 2
+            </span>
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+      </div>
+    </div>
+  );
+}

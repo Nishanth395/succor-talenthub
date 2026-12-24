@@ -84,6 +84,7 @@ Succor-talentHub/
 3. [API Conventions](docs/api-conventions.md) — REST & internal FastAPI contracts, Identity Platform JWT verification, validation, error envelopes, and pagination.
 4. [Coding Conventions & Design System](docs/conventions.md) — TypeScript/Python rules, security checklist, testing policy, and Tailwind/shadcn UI system.
 5. [Development Roadmap](docs/roadmap.md) — Phased implementation plan with strict entry/exit checks.
+6. [Local Development Guide](docs/development.md) — Setup, run, migration, rollback, and test commands.
 
 ---
 

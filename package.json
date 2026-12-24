@@ -1,0 +1,38 @@
+{
+  "name": "succor-talenthub",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Cloud-based recruitment and workforce management platform for Succor Technology Services",
+  "workspaces": [
+    "apps/web"
+  ],
+  "engines": {
+    "node": ">=22.0.0",
+    "npm": ">=10.0.0"
+  },
+  "scripts": {
+    "dev": "npm --workspace=@succor-talenthub/web run dev",
+    "build": "npm --workspace=@succor-talenthub/web run build",
+    "start": "npm --workspace=@succor-talenthub/web run start",
+    "lint": "npm --workspace=@succor-talenthub/web run lint",
+    "typecheck": "npm --workspace=@succor-talenthub/web run typecheck",
+    "test": "npm --workspace=@succor-talenthub/web run test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:generate": "npm --workspace=@succor-talenthub/web run db:generate",
+    "db:check": "npm --workspace=@succor-talenthub/web run db:check",
+    "db:migrate": "node db/scripts/migrate.mjs up",
+    "db:status": "node db/scripts/migrate.mjs status",
+    "db:rollback:test": "node db/scripts/migrate.mjs rollback-test",
+    "ai:test": "python -m pytest services/ai/tests",
+    "ai:lint": "python -m ruff check services/ai",
+    "ai:format:check": "python -m ruff format --check services/ai",
+    "ai:typecheck": "python -m mypy services/ai/app",
+    "check:web": "npm run format:check && npm run lint && npm run typecheck && npm run test",
+    "check:all": "npm run check:web && npm run ai:lint && npm run ai:typecheck && npm run ai:test"
+  },
+  "devDependencies": {
+    "prettier": "^3.5.3",
+    "prettier-plugin-tailwindcss": "^0.6.11"
+  }
+}

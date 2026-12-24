@@ -1,0 +1,43 @@
+[project]
+name = "succor-talenthub-ai"
+version = "0.1.0"
+description = "Private FastAPI AI service for Succor TalentHub (parsing, embeddings, semantic search)."
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.34.0",
+    "pydantic>=2.10.0",
+    "pydantic-settings>=2.7.0",
+    "google-auth>=2.37.0",
+    "psycopg[binary]>=3.2.0",
+    "httpx>=0.28.0",
+]
+
+[project.optional-dependencies]
+vertex = [
+    "google-genai>=1.0.0",
+]
+dev = [
+    "pytest>=8.3.0",
+    "ruff>=0.9.0",
+    "mypy>=1.14.0",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "S"]
+ignore = ["S101"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unused_ignores = true
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-v"

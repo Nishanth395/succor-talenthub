@@ -1,0 +1,23 @@
+# Local development infrastructure for Succor TalentHub.
+# Binds to loopback only (127.0.0.1). Do NOT use these credentials outside local dev.
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: talenthub-postgres-dev
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: talenthub
+      POSTGRES_USER: talenthub_app
+      POSTGRES_PASSWORD: ${LOCAL_POSTGRES_PASSWORD:-local_dev_only_change_me}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - talenthub_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U talenthub_app -d talenthub"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  talenthub_pgdata:
