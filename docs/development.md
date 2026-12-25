@@ -18,6 +18,8 @@ cp .env.example services/ai/.env
 ```
 
 Key configuration notes:
+- **Approved architecture:** Firebase Auth (identity only) + Cloud SQL PostgreSQL 16 (`asia-south1`, dev target `cloudsql_dev`) + private Cloud Storage. **No Firestore.**
+- Current Phase 1 `.env.example` / `env.ts` still use `IDENTITY_PLATFORM_*` variable names; Phase 2 will align them with Firebase Auth naming (`NEXT_PUBLIC_FIREBASE_*`, `FIREBASE_PROJECT_ID`) and add `DB_TARGET=cloudsql_dev` + Unix socket URI support. See [operations-and-deployment.md](operations-and-deployment.md) for the full env/secrets matrix.
 - `LOG_LEVEL` accepts case-insensitive values (`INFO` / `info`, `DEBUG` / `debug`, etc.).
 - `AI_LLM_MODEL` defaults to `gemini-3.8-flash` (proposed; verify availability, billing, quotas, and data residency in `asia-south1`).
 - `AI_EMBEDDING_MODEL` has no hardcoded default — set explicitly after verification.
@@ -43,7 +45,13 @@ pip install -e ".[dev]"
 
 ---
 
-## 3. Local PostgreSQL 16 + `pgvector`
+## 3. Database Connection: Local Offline vs Managed `cloudsql_dev` (`asia-south1`)
+
+- **Approved development database target:** managed Cloud SQL PostgreSQL 16 (`cloudsql_dev`, `asia-south1`) accessed locally via **Cloud SQL Auth Proxy** (`cloud-sql-proxy <PROJECT>:asia-south1:<INSTANCE> --port 5432`).
+- **Do not** run `npm run db:rollback:test` on shared `cloudsql_dev`, `staging`, or `production` databases — run rollback tests only against an isolated local Docker database (`docker compose up -d postgres`).
+- See [operations-and-deployment.md](operations-and-deployment.md) for `talenthub_migrator` vs `talenthub_app` roles, pre-installed extensions, backups, and recovery procedures.
+
+### Local Isolated Postgres (Offline Testing Only)
 
 ```bash
 # Start local Postgres 16 with pgvector on 127.0.0.1:5432

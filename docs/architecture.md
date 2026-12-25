@@ -2,12 +2,13 @@
 
 ## 1. Architectural Vision & Style
 
-Succor TalentHub uses a **two-deployable architecture** on Google Cloud Run:
+Succor TalentHub uses a **hybrid Firebase + Google Cloud two-deployable architecture** in region **`asia-south1`**:
 
-1. **Modular Monolith (`apps/web`)**: Next.js (App Router, React, TypeScript) serving both the UI and the backend application layer. Domain logic is cleanly separated into isolated server modules under `apps/web/src/modules/` so the team gets rapid iteration, strong transactional integrity, and simple operations without premature microservice complexity.
-2. **AI Service (`services/ai`)**: A separate, independently deployable **Python + FastAPI** service dedicated to CPU/IO-intensive document parsing, structured LLM extraction, embedding generation, and semantic search scoring. It is deployed as a **private** Cloud Run service callable only by trusted GCP service identities via OIDC.
+1. **Identity Layer (`Firebase Authentication`)**: Handles user sign-in, session tokens, and identity federation **only**. **No Firestore** is used as a database.
+2. **Modular Monolith (`apps/web`)**: Next.js (App Router, React, TypeScript) serving both the UI and the backend application layer on Google Cloud Run. Domain logic is cleanly separated into isolated server modules under `apps/web/src/modules/` so the team gets rapid iteration, strong transactional integrity, and simple operations without premature microservice complexity.
+3. **AI Service (`services/ai`)**: A separate, independently deployable **Python + FastAPI** service dedicated to CPU/IO-intensive document parsing, structured LLM extraction, embedding generation, and semantic search scoring. It is deployed as a **private** Cloud Run service callable only by trusted GCP service identities via OIDC.
 
-All persistent state lives in **Cloud SQL for PostgreSQL (with `pgvector`)**, and all resume/document binaries live in a **private Google Cloud Storage (GCS) bucket**.
+**PostgreSQL (Google Cloud SQL PostgreSQL 16 with `pgvector`, dev target `cloudsql_dev`, region `asia-south1`)** is the single source of truth for internal users, roles, permissions, candidate records, and all business data. All resume/document binaries live in a **private Google Cloud Storage (GCS) bucket** (compatible with Firebase Storage / Cloud Storage APIs) accessed exclusively through backend authorization and short-lived signed URLs.
 
 ---
 
@@ -17,22 +18,22 @@ All persistent state lives in **Cloud SQL for PostgreSQL (with `pgvector`)**, an
 flowchart TB
     Users["Users (Recruiter, Manager, HR, Account Team, Super Admin)"]
     Browser["Web Browser"]
-    IdP["Google Cloud Identity Platform"]
+    FB["Firebase Authentication (Identity Only — No Firestore)"]
     Web["Cloud Run: apps/web (Next.js Modular Monolith)"]
     AI["Cloud Run (Private): services/ai (FastAPI AI Service)"]
-    DB["Cloud SQL: PostgreSQL 16 + pgvector"]
-    GCS["Cloud Storage (Private Resume Bucket)"]
+    DB["Cloud SQL: PostgreSQL 16 + pgvector (asia-south1)"]
+    GCS["Private Cloud Storage Bucket"]
     Tasks["Cloud Tasks & Cloud Scheduler"]
     SecretMgr["Secret Manager & Cloud KMS"]
     Gmail["Google Workspace (Gmail / Calendar API)"]
     Graph["Microsoft 365 (Graph API)"]
 
     Users --> Browser
-    Browser -->|Sign-in / Refresh Token| IdP
-    Browser -->|HTTPS + ID Token Cookie/Bearer| Web
+    Browser -->|Sign-in / Refresh Token| FB
+    Browser -->|HTTPS + Firebase ID Token Cookie/Bearer| Web
     Browser -.->|Short-lived Signed URL Upload/Download| GCS
 
-    Web -->|Verify JWT & Claims| IdP
+    Web -->|Verify ID Token & Revocation| FB
     Web -->|Read/Write Transactions| DB
     Web -->|Generate Signed URLs / Stream Metadata| GCS
     Web -->|Enqueue Async Jobs| Tasks
@@ -56,7 +57,7 @@ Each module owns its **domain services, repository queries, Zod validation schem
 
 | Module | Responsibility |
 | --- | --- |
-| `auth` | Identity Platform token verification, user session sync, RBAC policy engine, role guards |
+| `auth` | Firebase Auth ID token verification (`firebase-admin`), user session sync, DB-authoritative RBAC policy engine, centralized `authorize()` guards |
 | `users` | Internal user profiles, role assignments, team/department mapping, active/deactivated status |
 | `candidates` | Shared candidate registry, CRUD, deduplication checks, tags, notes, ownership-agnostic visibility |
 | `resumes` | Resume upload orchestration, GCS signed URL generation, version history, uploader attribution |
@@ -100,9 +101,11 @@ Why separate? Python has the strongest ecosystem for PDF/DOCX extraction, NLP, a
 
 **Security:** `services/ai` rejects unauthenticated calls (`--no-allow-unauthenticated` on Cloud Run IAM plus app-level OIDC audience verification). It never talks directly to the browser.
 
+**Human-in-the-Loop AI Governance:** All outputs produced by `services/ai` (parsed resume profiles, extracted skills, embeddings, similarity rankings, and candidate-to-job match scores) are strictly **assistive signals requiring human review**. The platform **never** makes automated shortlisting, rejection, offer, or hiring decisions.
+
 **AI Provider Abstraction:** `services/ai` accesses generative and embedding models exclusively through abstract provider interfaces (`LLMProvider`, `EmbeddingProvider`). Vertex AI is the primary adapter. Generative model (`gemini-3.8-flash` proposed) and embedding provider/model/dimensions are strictly configurable via environment settings and recorded alongside stored embeddings — never hardcoded. Before sending candidate documents to any model in staging/production, verify regional availability in `asia-south1`, billing, quotas, retention, and data-residency compliance.
 
-**GCP Build & Delivery:** Container images are built via **Cloud Build**, pushed to **Artifact Registry** (`asia-south1`), and deployed to **Cloud Run**.
+**GCP Build & Delivery:** Container images are built via **Cloud Build**, pushed to **Artifact Registry** (`asia-south1`), and deployed to **Cloud Run**. See [operations-and-deployment.md](operations-and-deployment.md) for service accounts, IAM, and environment details.
 
 **Independence:** `services/ai` has its own `Dockerfile`, `pyproject.toml`, Pydantic schemas, test suite (`pytest`), and CI checks.
 
@@ -110,10 +113,10 @@ Why separate? Python has the strongest ecosystem for PDF/DOCX extraction, NLP, a
 
 ## 5. Authentication & Five-Role RBAC Model
 
-### Authentication Flow
-- Users authenticate via **Google Cloud Identity Platform** (email/password + SSO via Google Workspace / Microsoft Entra ID SAML/OIDC federation as configured).
-- The browser obtains a short-lived ID token. Server endpoints verify signature, issuer, audience, expiration, and revocation state on every request using Firebase Admin / Identity Platform verification.
-- Authoritative role & status live in PostgreSQL (`users` + `user_roles`) and are mirrored to Identity Platform custom claims on role change for fast session awareness. **Server-side authorization always checks the authoritative DB role (with short TTL cache if needed) for sensitive operations.**
+### Authentication Flow (Firebase Auth — Identity Only)
+- Users authenticate via **Firebase Authentication** (email/password + optional Google Workspace / Microsoft SSO federation). Firebase is used **strictly for identity** — no Firestore collections, user profiles, roles, or candidate data are stored in Firebase.
+- The browser obtains a short-lived Firebase ID token. The Next.js backend verifies signature, issuer, audience, expiration, and revocation state (`checkRevoked: true`) on every request via `firebase-admin`.
+- **PostgreSQL is the single source of truth** for internal user records, active/deactivated status, roles, permissions, candidate records, and all business data (`users` + `user_roles`). Roles may optionally be mirrored to Firebase custom claims strictly as a UI hint. **Server-side authorization always checks the authoritative PostgreSQL role and executes centralized `authorize(actor, permission, resource)` checks.**
 
 ### Role Definitions & Permission Matrix
 
@@ -213,7 +216,7 @@ All task handlers are **idempotent** and verify **Google-signed OIDC tokens** fr
 
 ## 9. Security & Compliance Architecture
 
-- **Secrets:** Managed exclusively in Google Secret Manager and injected into Cloud Run at runtime. No secrets in frontend code (`NEXT_PUBLIC_` restricted to public Identity Platform config only).
+- **Secrets:** Managed exclusively in Google Secret Manager and injected into Cloud Run at runtime. No secrets in frontend code (`NEXT_PUBLIC_` restricted to public Firebase client config only).
 - **Transport & Storage:** HTTPS everywhere; Cloud SQL with private IP + SSL enforced; GCS encrypted at rest (Google-managed or CMEK).
 - **Least-Privilege IAM:** Separate service accounts for `apps/web`, `services/ai`, `cloud-tasks-invoker`, and CI/CD deployer.
 - **Input Validation:** Zod schemas on every Next.js API route; Pydantic v2 models on every FastAPI endpoint.
@@ -232,4 +235,7 @@ All task handlers are **idempotent** and verify **Google-signed OIDC tokens** fr
 | ADR-003 | Drizzle ORM + Drizzle Kit with version-controlled SQL migrations in `db/migrations/` | Type-safe schema & queries for `apps/web` with reviewed SQL as the single source of truth; no auto-migrations on startup | Requires coordinating SQL updates with FastAPI queries |
 | ADR-004 | Direct-to-GCS V4 signed URL uploads | Supports large resumes, avoids buffering binaries in Cloud Run, keeps bucket fully private | Requires two-step intent + completion flow and stale-upload cleanup job |
 | ADR-005 | Unified `MailProviderAdapter` for Gmail & MS Graph | Avoids duplicating resume-ingestion and outbound email logic across ecosystems | Lowest-common-denominator interface with provider-specific sync cursors |
-| ADR-006 | DB-authoritative RBAC mirrored to Identity Platform claims | Prevents stale permissions after role revocation or demotion | Extra indexed lookup (easily cached briefly if needed) |
+| ADR-006 | DB-authoritative RBAC mirrored as optional Firebase Auth claim hints | Prevents stale permissions after role revocation or demotion; keeps PostgreSQL authoritative | Extra indexed lookup (easily cached briefly if needed) |
+| ADR-007 | Hybrid Firebase Auth (identity only) + Cloud SQL PostgreSQL 16 — **No Firestore** | Fast, secure managed authentication without splitting transactional relational/vector data across two databases | Requires verifying Firebase tokens & maintaining internal `users` sync table |
+| ADR-008 | Human-in-the-loop AI governance (no automated hiring decisions) | Mitigates bias, compliance, and hallucination risk in recruitment workflows | Requires explicit recruiter/manager review UI for parsed profiles and matches |
+| ADR-009 | Managed Cloud SQL dev target (`cloudsql_dev`, `asia-south1`) | Matches production PostgreSQL 16 + `pgvector` behavior early and avoids local-only drift | Requires Auth Proxy and separate migrator/app DB roles for development |

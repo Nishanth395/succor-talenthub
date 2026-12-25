@@ -2,8 +2,9 @@
 
 ## 1. Engine & Extension Strategy
 
-- **Database:** Google Cloud SQL for PostgreSQL 16.
-- **Extensions:**
+- **Database:** Google Cloud SQL for PostgreSQL 16 (region **`asia-south1`**; development target identifier **`cloudsql_dev`**). **No Firestore** is used.
+- **Source of Truth:** PostgreSQL is the sole authoritative store for internal users, roles, permissions, candidate records, resume attribution, audit logs, and all business data. Firebase Authentication provides identity (`identity_uid`) only.
+- **Extensions (pre-installed by admin/`cloudsqlsuperuser` on managed Cloud SQL):**
   - `pgcrypto` — `gen_random_uuid()` for UUID primary keys.
   - `vector` (`pgvector`) — vector columns and HNSW similarity indexes for semantic search.
   - `citext` — case-insensitive exact lookups on emails and normalized identifiers.
@@ -58,7 +59,7 @@ erDiagram
 | Column | Type | Constraints / Notes |
 | --- | --- | --- |
 | `id` | `UUID` | PK, default `gen_random_uuid()` |
-| `identity_uid` | `TEXT` | UNIQUE NOT NULL — Google Cloud Identity Platform UID |
+| `identity_uid` | `TEXT` | UNIQUE NOT NULL — Firebase Authentication UID (identity only; no Firestore profile) |
 | `email` | `CITEXT` | UNIQUE NOT NULL |
 | `full_name` | `TEXT` | NOT NULL |
 | `department` | `TEXT` | NULL |
@@ -144,7 +145,7 @@ Accessible to all authorized recruiters (shared talent pool).
 | `parse_status` | `TEXT` | NOT NULL (`PENDING_UPLOAD`, `UPLOADED`, `PARSING`, `PROCESSED`, `FAILED`) |
 | `parse_error` | `TEXT` | NULL (sanitized error code/message) |
 | `parsed_text` | `TEXT` | NULL (extracted plain text for search/audit) |
-| `parsed_profile` | `JSONB` | NULL (structured extraction: summary, skills, experience, education) |
+| `parsed_profile` | `JSONB` | NULL (structured extraction: summary, skills, experience, education; **assistive only, requires human review**) |
 | `parser_version` | `TEXT` | NULL (tracks AI model/prompt version for re-indexing) |
 | `parsed_at` | `TIMESTAMPTZ` | NULL |
 
@@ -316,9 +317,10 @@ CREATE INDEX idx_job_embeddings_hnsw
 
 ## 5. Migration Rules
 
-1. Every schema change is defined in Drizzle schema and generated into `db/migrations/` via Drizzle Kit, then manually reviewed before commit.
+1. Every schema change is defined in Drizzle schema and generated into `db/migrations/` via Drizzle Kit (baseline journal `meta/_journal.json` v7 + `meta/0000_snapshot.json` for `0000_phase1_smoke.sql`), then manually reviewed before commit.
 2. Never edit an already-applied migration; create a compensating forward migration instead.
-3. For every migration, document or test a safe rollback strategy (e.g., `db/migrations/down/` or verified compensating SQL) in development before staging/production.
+3. For every migration, document or test a safe rollback strategy (e.g., `db/migrations/down/` or verified compensating SQL) in an **isolated local** development DB before `cloudsql_dev`, staging, or production.
 4. Destructive changes (dropping/renaming columns) follow **expand-and-contract**: add new column -> backfill -> deploy code -> drop old column in a subsequent migration.
-5. Production migrations run as a dedicated CI/CD step (Cloud Run Job or migration runner) **before** rolling out new traffic, never inside Next.js app startup.
+5. Migrations run via `db/scripts/migrate.mjs` using a dedicated **`talenthub_migrator`** role (with session-level `pg_advisory_lock` over a direct connection / Auth Proxy, never transaction-mode PgBouncer) **before** rolling out new traffic — never inside Next.js app startup.
 6. Seed files in `db/seeds/` are strictly for reference tables (`roles`) vs local/dev sample data (`dev-only/` subfolder) so mock data never enters production.
+7. Backup, PITR, and disaster recovery procedures are documented in [operations-and-deployment.md](operations-and-deployment.md).

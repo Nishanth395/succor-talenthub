@@ -42,15 +42,17 @@ flowchart LR
 
 ---
 
-## Phase 2 — Database Migrations, Identity Platform Auth & Five-Role RBAC
-**Goal:** Working PostgreSQL (`pgvector`) migrations, secure authentication, user sync, and server-enforced RBAC across all five roles.
+## Phase 2 — Cloud SQL (`cloudsql_dev`), Firebase Auth & Five-Role RBAC
+**Goal:** Adapt config for `cloudsql_dev` (`asia-south1`), apply baseline/RBAC migrations on PostgreSQL 16, integrate **Firebase Authentication (identity only — no Firestore)**, and enforce centralized server-side RBAC across all five roles.
 
-- Add initial SQL migrations in `db/migrations/` (extensions, `users`, `roles`, `user_roles`, `audit_logs` with append-only DB grants).
-- Add reference seed for the 5 roles + dev-only local seed script.
-- Integrate Google Cloud Identity Platform token verification in `apps/web/src/lib/auth`.
-- Build `auth`, `users`, and `audit` domain modules with centralized `authorize(actor, permission, resource)`.
-- Implement admin UI for user management and role assignment (Super Admin only).
-- **Exit Gate:** Migrations apply cleanly from scratch; RBAC unit/integration tests pass for all 5 roles (including denied cases); audit logs capture role changes and logins.
+- Adapt `env.ts`, `config.py`, `db/index.ts`, `drizzle.config.ts`, and `migrate.mjs` for `cloudsql_dev`, Cloud SQL Unix socket URIs (`?host=/cloudsql/...`), TLS, and `rollback-test` shared-DB guards.
+- Pre-install extensions (`pgcrypto`, `citext`, `pg_trgm`, `vector`) on `cloudsql_dev` with admin role; create `talenthub_migrator` and `talenthub_app` roles.
+- Add Drizzle migrations (`0001_*.sql`) for `users`, `roles`, `user_roles`, `audit_logs` (with append-only DB grants for `talenthub_app`).
+- Add idempotent reference seed for the 5 roles (`db/seeds/reference/`).
+- Install `firebase` & `firebase-admin`; implement Firebase ID token / session-cookie verification (`checkRevoked: true`) in `apps/web/src/lib/auth`.
+- Build `auth`, `users`, and `audit` domain modules with centralized `authorize(actor, permission, resource)` backed by PostgreSQL.
+- Implement login UI and Super Admin user/role management UI.
+- **Exit Gate:** Migrations apply cleanly on empty `cloudsql_dev`; RBAC unit/integration tests pass for all 5 roles (including denied cases); audit logs capture role changes and sign-ins; zero Firestore usage.
 
 ---
 
@@ -73,7 +75,8 @@ flowchart LR
 - Implement FastAPI endpoints: `/v1/resumes/parse`, `/v1/embeddings/generate`, `/v1/search/semantic`, `/v1/jobs/match`.
 - Enforce OIDC service-to-service authentication and Pydantic strict schemas in `services/ai`.
 - Handle PDF/DOCX extraction off the event loop, structured JSON extraction via LLM, skill normalization, and failure/retry states.
-- Build hybrid search UI (structured filters + semantic natural-language query + match score explanation).
+- Build hybrid search UI (structured filters + semantic natural-language query + match score explanation) with explicit **human-review UX — no automated hiring decisions**.
+- Verify Vertex AI model availability, quotas, billing, and `asia-south1` data residency before setting `AI_ALLOW_DOCUMENT_PROCESSING=true`.
 - **Exit Gate:** `pytest` suite passes for parsing, malformed file rejection, and OIDC auth checks; end-to-end upload -> parse -> embed -> semantic search works against real PostgreSQL + `pgvector`.
 
 ---
@@ -113,7 +116,7 @@ flowchart LR
 ## Phase 8 — Security Hardening, Infrastructure & Cloud Run Launch
 **Goal:** Production deployment on Google Cloud with observability, backups, DR drills, and security sign-off.
 
-- Provision Terraform infrastructure (`infra/terraform/`): Cloud SQL (private IP, PITR backups), private GCS bucket, Identity Platform, Cloud Run (`web` public, `ai` private), Cloud Tasks, Cloud Scheduler, Secret Manager, KMS, least-privilege IAM.
+- Provision Terraform infrastructure (`infra/terraform/`): Cloud SQL (`asia-south1`, private IP, PITR backups), private GCS bucket, Firebase Authentication (identity only), Cloud Run (`web` public, `ai` private), Cloud Tasks, Cloud Scheduler, Secret Manager, KMS, least-privilege IAM.
 - Configure Cloud Logging dashboards, uptime checks, error alerting, and dead-letter queue alerts.
 - Run security review: dependency audit, OWASP checks, CSP/security headers, RBAC penetration test matrix, Playwright E2E suite.
 - Document runbooks (DB restore, secret rotation, failed task replay, embedding model migration).

@@ -54,13 +54,14 @@ Error status codes:
 ## 3. Authentication & Authorization Headers
 
 ### User-Facing API (`apps/web/src/app/api/v1/*`)
-- Authenticate using **Google Cloud Identity Platform ID token** (delivered via `HttpOnly; Secure; SameSite=Lax` session cookie for browser requests or `Authorization: Bearer <id_token>` for API clients).
-- Every handler verifies the token server-side, resolves the active DB user + role, and calls `authorize(actor, permission, resource)` before any mutation or sensitive read.
+- Authenticate using a **Firebase Authentication ID token** (delivered via `HttpOnly; Secure; SameSite=Lax` session cookie for browser requests or `Authorization: Bearer <firebase_id_token>` for API clients). Firebase Auth is **identity only**.
+- Every handler verifies the token server-side (`firebase-admin` with revocation check), resolves the authoritative user + role from **PostgreSQL**, and executes centralized `authorize(actor, permission, resource)` before any mutation or sensitive read.
+- **AI endpoints note:** AI-generated parsing, similarity scores, and match outputs are assistive recommendations requiring human review — APIs never trigger automatic hiring, shortlisting, or rejection decisions.
 - **Role-scoped field redaction:** sensitive fields (e.g., `bill_rate_*`, `commercial_terms`, `compensation_details`, `expected_compensation`) are omitted server-side for roles without permission.
 
 ### Internal & Service-to-Service API (`services/ai/v1/*` and `apps/web/src/app/api/internal/*`)
-- Require a **Google-signed OIDC ID token** in `Authorization: Bearer <oidc_token>`.
-- Verify `iss`, `aud`, expiry, and caller service account email against an explicit allowlist.
+- Require Cloud Run IAM (`--no-allow-unauthenticated`) plus a **Google-signed OIDC ID token** in `Authorization: Bearer <oidc_token>`.
+- Verify signature, trusted Google `iss`, `aud`, expiry, `email_verified=true`, and caller service account email against a non-empty `AI_ALLOWED_INVOKERS` allowlist (fails closed if empty).
 - Reject all browser origins (no CORS wildcard; private Cloud Run ingress/IAM).
 
 ---
