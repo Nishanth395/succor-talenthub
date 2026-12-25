@@ -29,11 +29,35 @@ describe("parseServerEnv", () => {
     expect(parseServerEnv({ LOG_LEVEL: "Debug" }).LOG_LEVEL).toBe("debug");
   });
 
-  it("accepts valid PostgreSQL connection strings", () => {
-    const env = parseServerEnv({
+  it("accepts valid PostgreSQL TCP and Cloud SQL Unix socket URIs", () => {
+    const tcp = parseServerEnv({
       DATABASE_URL: "postgresql://talenthub_app:secret@127.0.0.1:5432/talenthub",
     });
-    expect(env.DATABASE_URL).toContain("postgresql://");
+    expect(tcp.DATABASE_URL).toContain("postgresql://");
+
+    const socket = parseServerEnv({
+      DB_TARGET: "cloudsql_dev",
+      DATABASE_URL:
+        "postgresql://talenthub_app:real-secret@/talenthub?host=/cloudsql/succor-dev:asia-south1:talenthub-pg",
+    });
+    expect(socket.DB_TARGET).toBe("cloudsql_dev");
+    expect(socket.DATABASE_URL).toContain("/cloudsql/");
+  });
+
+  it("rejects empty-host PostgreSQL URI without /cloudsql/ socket host", () => {
+    expect(() =>
+      parseServerEnv({ DATABASE_URL: "postgresql://talenthub_app:secret@/talenthub" }),
+    ).toThrow(/DATABASE_URL/);
+  });
+
+  it("requires non-placeholder DATABASE_URL when DB_TARGET is cloudsql_dev", () => {
+    expect(() => parseServerEnv({ DB_TARGET: "cloudsql_dev" })).toThrow(/DATABASE_URL/);
+    expect(() =>
+      parseServerEnv({
+        DB_TARGET: "cloudsql_dev",
+        DATABASE_URL: "postgresql://u:CHANGE_ME@10.0.0.2:5432/talenthub",
+      }),
+    ).toThrow(/DATABASE_URL/);
   });
 
   it("rejects non-PostgreSQL DATABASE_URL values", () => {

@@ -29,8 +29,8 @@ const FOUNDATION_COMPONENTS = [
   },
   {
     title: "Identity & 5-Role RBAC",
-    description: "Server-enforced access for Recruiter, Manager, HR, Account Team, Super Admin.",
-    status: "PLANNED" as const,
+    description: "Firebase Auth (identity only) + DB-authoritative 5-role RBAC & audit logs.",
+    status: "READY" as const,
     icon: Shield,
     detail: "Phase 2",
   },

@@ -46,9 +46,13 @@ function validateDatabaseUrl(url) {
     );
   }
   const trimmed = url.trim();
+  const isSocketStyle =
+    (trimmed.startsWith("postgres://") || trimmed.startsWith("postgresql://")) &&
+    trimmed.includes("@/");
   let parsed;
   try {
-    parsed = new URL(trimmed);
+    // WHATWG URL rejects empty authority (`@/`); normalize strictly for syntax parsing.
+    parsed = new URL(isSocketStyle ? trimmed.replace("@/", "@localhost/") : trimmed);
   } catch {
     throw new Error("DATABASE_URL is not a valid URL.");
   }
@@ -56,6 +60,16 @@ function validateDatabaseUrl(url) {
     throw new Error(
       `Invalid DATABASE_URL protocol '${parsed.protocol}'. Expected 'postgres:' or 'postgresql:'.`,
     );
+  }
+  if (isSocketStyle) {
+    const socketHost = parsed.searchParams.get("host");
+    if (!socketHost || !socketHost.startsWith("/cloudsql/")) {
+      throw new Error(
+        "DATABASE_URL with empty host must include a Cloud SQL Unix socket '?host=/cloudsql/...' parameter.",
+      );
+    }
+  } else if (!parsed.hostname) {
+    throw new Error("DATABASE_URL must include a hostname.");
   }
   return trimmed;
 }
@@ -159,10 +173,21 @@ async function runUp(client) {
   });
 }
 
-async function runRollbackTest(client) {
-  if (process.env.NODE_ENV === "production" || process.env.APP_ENV === "production") {
-    throw new Error("rollback-test is strictly forbidden in production.");
+function assertRollbackTestAllowed() {
+  const blockedEnv = ["staging", "production"].includes(process.env.APP_ENV ?? "");
+  const blockedNodeEnv = process.env.NODE_ENV === "production";
+  const blockedDbTarget = ["cloudsql_dev", "staging", "production"].includes(
+    process.env.DB_TARGET ?? "",
+  );
+  if (blockedEnv || blockedNodeEnv || blockedDbTarget) {
+    throw new Error(
+      "rollback-test is forbidden against cloudsql_dev, staging, or production databases. Use an isolated local DB.",
+    );
   }
+}
+
+async function runRollbackTest(client) {
+  assertRollbackTestAllowed();
 
   await withAdvisoryLock(client, async () => {
     await ensureTrackingTable(client);
@@ -231,6 +256,9 @@ async function main() {
   }
 
   const databaseUrl = validateDatabaseUrl(process.env.DATABASE_URL);
+  if (command === "rollback-test") {
+    assertRollbackTestAllowed();
+  }
   const { Client } = loadPg();
   const client = new Client({ connectionString: databaseUrl });
   await client.connect();

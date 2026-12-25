@@ -51,6 +51,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   output: "standalone",
   outputFileTracingRoot: path.join(__dirname, "../../"),
+  serverExternalPackages: ["firebase-admin", "pg"],
   async headers() {
     return [
       {

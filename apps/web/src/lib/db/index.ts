@@ -22,11 +22,16 @@ export function getPool(): Pool {
     if (!env.DATABASE_URL) {
       throw new Error("DATABASE_URL is not configured.");
     }
+    const isUnixSocket = env.DATABASE_URL.includes("host=/cloudsql/");
+    const requiresTls =
+      !isUnixSocket && (env.DB_TARGET !== "local" || env.DATABASE_URL.includes("sslmode=require"));
+
     poolInstance = new Pool({
       connectionString: env.DATABASE_URL,
       max: env.DATABASE_POOL_MAX,
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 5_000,
+      ...(requiresTls ? { ssl: { rejectUnauthorized: true } } : {}),
     });
   }
   return poolInstance;

@@ -8,6 +8,13 @@
       "when": 1798131600000,
       "tag": "0000_phase1_smoke",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798191376085,
+      "tag": "0001_phase2_identity_rbac_audit",
+      "breakpoints": true
     }
   ]
 }

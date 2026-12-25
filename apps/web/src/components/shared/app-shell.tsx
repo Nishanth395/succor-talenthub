@@ -16,7 +16,9 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { useAuth } from "@/components/shared/auth-provider";
 import { Button } from "@/components/ui/button";
+import { ROLE_LABELS } from "@/lib/constants/roles";
 import { cn } from "@/lib/utils";
 
 export interface NavItem {
@@ -35,7 +37,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "HR & Onboarding", href: "#hr", icon: UserCheck, phase: "Phase 6" },
   { label: "Integrations", href: "#integrations", icon: Mail, phase: "Phase 7" },
   { label: "Audit Logs", href: "#audit", icon: ClipboardList, phase: "Phase 6" },
-  { label: "Admin", href: "#admin", icon: ShieldCheck, phase: "Phase 2" },
+  { label: "Admin", href: "/admin/users", icon: ShieldCheck, phase: "Phase 2" },
 ];
 
 export interface AppShellProps {
@@ -44,6 +46,7 @@ export interface AppShellProps {
 
 export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname();
+  const { user, signOut } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
 
   const navigationList = (
@@ -162,9 +165,24 @@ export function AppShell({ children }: AppShellProps) {
             <span className="bg-muted/50 hidden rounded-md border px-2 py-1 font-mono sm:inline-flex">
               asia-south1
             </span>
-            <span className="text-foreground rounded-md border px-2 py-1 font-medium">
-              Auth: Phase 2
-            </span>
+            {user ? (
+              <div className="flex items-center gap-2">
+                <span className="text-foreground hidden text-xs font-medium sm:inline">
+                  {user.fullName}
+                  {user.roles[0] ? ` · ${ROLE_LABELS[user.roles[0]]}` : ""}
+                </span>
+                <Button variant="outline" size="sm" onClick={() => void signOut()}>
+                  Sign out
+                </Button>
+              </div>
+            ) : (
+              <Link
+                href="/login"
+                className="text-foreground hover:bg-accent rounded-md border px-2.5 py-1 text-xs font-medium transition-colors"
+              >
+                Sign in
+              </Link>
+            )}
           </div>
         </header>
 

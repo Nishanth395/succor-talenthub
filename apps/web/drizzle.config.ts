@@ -8,13 +8,31 @@ const isDbConnectingCommand = process.argv.some((arg) =>
   ["push", "introspect", "pull", "migrate", "studio"].includes(arg),
 );
 
+function isValidPostgresUrl(value: string | undefined): boolean {
+  if (!value) return false;
+  const trimmed = value.trim();
+  const isSocketStyle =
+    (trimmed.startsWith("postgres://") || trimmed.startsWith("postgresql://")) &&
+    trimmed.includes("@/");
+  try {
+    const parsed = new URL(isSocketStyle ? trimmed.replace("@/", "@localhost/") : trimmed);
+    if (parsed.protocol !== "postgres:" && parsed.protocol !== "postgresql:") {
+      return false;
+    }
+    if (isSocketStyle) {
+      const socketHost = parsed.searchParams.get("host");
+      return Boolean(socketHost && socketHost.startsWith("/cloudsql/"));
+    }
+    return parsed.hostname.length > 0;
+  } catch {
+    return false;
+  }
+}
+
 if (isDbConnectingCommand) {
-  if (
-    !databaseUrl ||
-    (!databaseUrl.startsWith("postgres://") && !databaseUrl.startsWith("postgresql://"))
-  ) {
+  if (!isValidPostgresUrl(databaseUrl)) {
     throw new Error(
-      "A valid PostgreSQL DATABASE_URL (postgres:// or postgresql://) is required for this Drizzle Kit command.",
+      "A valid PostgreSQL TCP or /cloudsql/ Unix socket DATABASE_URL is required for this Drizzle Kit command.",
     );
   }
 }

@@ -54,6 +54,21 @@ def test_explicit_embedding_model_is_accepted() -> None:
 def test_invalid_database_url_raises_validation_error() -> None:
     with pytest.raises(ValidationError):
         Settings(database_url="sqlite:///local.db")
+    with pytest.raises(ValidationError):
+        Settings(database_url="postgresql://talenthub_app:secret@/talenthub")
+
+
+def test_accepts_cloudsql_unix_socket_database_url() -> None:
+    settings = Settings(
+        db_target="cloudsql_dev",
+        database_url=(
+            "postgresql://talenthub_app:real-secret@/talenthub"
+            "?host=/cloudsql/succor-dev:asia-south1:talenthub-pg"
+        ),
+    )
+    assert settings.db_target == "cloudsql_dev"
+    assert settings.database_url is not None
+    assert "/cloudsql/" in settings.database_url
 
 
 def test_valid_production_settings_pass() -> None:

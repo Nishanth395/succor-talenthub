@@ -1,6 +1,6 @@
 from functools import lru_cache
 from typing import Literal
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     )
 
     app_env: Literal["local", "development", "staging", "production"] = "local"
+    db_target: Literal["local", "cloudsql_dev", "staging", "production"] = "local"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
     gcp_project_id: str | None = None
@@ -66,10 +67,17 @@ class Settings(BaseSettings):
     @classmethod
     def validate_database_url(cls, value: str | None) -> str | None:
         if value is not None:
-            parsed = urlparse(value.strip())
-            if parsed.scheme not in {"postgresql", "postgres"} or not parsed.hostname:
+            cleaned = value.strip()
+            parsed = urlparse(cleaned)
+            if parsed.scheme not in {"postgresql", "postgres"}:
                 raise ValueError("DATABASE_URL must be a valid PostgreSQL connection string.")
-            return value.strip()
+            query_hosts = parse_qs(parsed.query).get("host", [])
+            is_cloudsql_socket = any(h.startswith("/cloudsql/") for h in query_hosts)
+            if not parsed.hostname and not is_cloudsql_socket:
+                raise ValueError(
+                    "DATABASE_URL must include a hostname or a '/cloudsql/...' Unix socket host."
+                )
+            return cleaned
         return None
 
     @field_validator("ai_service_audience")
