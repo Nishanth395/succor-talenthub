@@ -62,13 +62,23 @@ def test_accepts_cloudsql_unix_socket_database_url() -> None:
     settings = Settings(
         db_target="cloudsql_dev",
         database_url=(
-            "postgresql://talenthub_app:real-secret@/talenthub"
-            "?host=/cloudsql/succor-dev:asia-south1:talenthub-pg"
+            "postgresql://talenthub_app:real-secret@/talenthub_dev"
+            "?host=/cloudsql/succor-dev:asia-south1:succor-talenthub-dev"
         ),
     )
     assert settings.db_target == "cloudsql_dev"
     assert settings.database_url is not None
     assert "/cloudsql/" in settings.database_url
+
+
+def test_cloudsql_dev_requires_non_placeholder_database_url() -> None:
+    with pytest.raises(ValidationError):
+        Settings(db_target="cloudsql_dev", database_url=None)
+    with pytest.raises(ValidationError):
+        Settings(
+            db_target="cloudsql_dev",
+            database_url="postgresql://talenthub_app:CHANGE_ME@127.0.0.1:5433/talenthub_dev",
+        )
 
 
 def test_valid_production_settings_pass() -> None:

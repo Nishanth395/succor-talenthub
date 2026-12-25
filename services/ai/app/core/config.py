@@ -34,6 +34,7 @@ class Settings(BaseSettings):
 
     gcp_project_id: str | None = None
     gcp_region: str = "asia-south1"
+    cloud_sql_instance_connection_name: str | None = None
     database_url: str | None = None
 
     # Service-to-service OIDC auth (fail-closed by default)
@@ -105,10 +106,19 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_deployed_environment(self) -> "Settings":
-        if self.app_env not in {"staging", "production"}:
-            return self
-
         errors: list[str] = []
+
+        if self.db_target == "cloudsql_dev" and (
+            not self.database_url or _contains_placeholder(self.database_url)
+        ):
+            errors.append(
+                "DATABASE_URL must be set without placeholders when DB_TARGET is cloudsql_dev."
+            )
+
+        if self.app_env not in {"staging", "production"}:
+            if errors:
+                raise ValueError(f"Invalid {self.db_target} configuration: " + "; ".join(errors))
+            return self
 
         if not self.gcp_project_id or _contains_placeholder(self.gcp_project_id):
             errors.append("GCP_PROJECT_ID must be set to a valid project ID.")
