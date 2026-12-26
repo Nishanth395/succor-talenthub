@@ -13,13 +13,21 @@ import {
   users,
 } from "@/lib/db/schema";
 import { ConflictError, NotFoundError } from "@/lib/errors";
+import {
+  deriveExperienceBand,
+  type ExperienceBand,
+  getExperienceBandBounds,
+} from "@/modules/candidates/experience-bands";
 import type {
+  AvailabilityStatus,
   CandidateStatus,
   CreateCandidateInput,
   CreateCandidateNoteInput,
   DuplicateCheckInput,
+  EmploymentPreference,
   ListCandidatesQuery,
   NoteVisibility,
+  SuitabilityStatus,
   UpdateCandidateInput,
 } from "@/modules/candidates/schemas";
 
@@ -33,10 +41,17 @@ export interface CandidateSummary {
   currentTitle: string | null;
   currentCompany: string | null;
   totalExperienceYears: string | null;
+  experienceBand: ExperienceBand | null;
   noticePeriodDays: number | null;
   expectedCompensation: string | null;
   compensationCurrency: string | null;
   workAuthorization: string | null;
+  employmentPreferences: EmploymentPreference[];
+  availabilityDate: string | null;
+  availabilityStatus: AvailabilityStatus;
+  isBench: boolean;
+  benchStartDate: string | null;
+  benchNotes: string | null;
   linkedinUrl: string | null;
   status: CandidateStatus;
   currentResumeVersionId: string | null;
@@ -47,6 +62,8 @@ export interface CandidateSummary {
   updatedAt: Date;
   skills: string[];
   resumeCount: number;
+  latestSuitabilityStatus: SuitabilityStatus | null;
+  latestUploaderName: string | null;
 }
 
 export interface CandidateNoteRecord {
@@ -123,13 +140,18 @@ function decodeCursor(cursor: string | undefined): { updatedAt: Date; id: string
 }
 
 async function hydrateCandidates(
-  rows: Array<Omit<CandidateSummary, "skills" | "resumeCount">>,
+  rows: Array<
+    Omit<
+      CandidateSummary,
+      "skills" | "resumeCount" | "experienceBand" | "latestSuitabilityStatus" | "latestUploaderName"
+    >
+  >,
 ): Promise<CandidateSummary[]> {
   if (rows.length === 0) return [];
   const db = getDb();
   const ids = rows.map((r) => r.id);
 
-  const [skillRows, resumeCounts] = await Promise.all([
+  const [skillRows, resumeRows] = await Promise.all([
     db
       .select({ candidateId: candidateSkills.candidateId, skillName: skills.name })
       .from(candidateSkills)
@@ -137,12 +159,17 @@ async function hydrateCandidates(
       .where(inArray(candidateSkills.candidateId, ids)),
     db
       .select({
+        id: resumeVersions.id,
         candidateId: resumeVersions.candidateId,
-        count: sql<number>`count(*)::int`,
+        versionNumber: resumeVersions.versionNumber,
+        parseStatus: resumeVersions.parseStatus,
+        suitabilityStatus: resumeVersions.suitabilityStatus,
+        uploadedByName: users.fullName,
       })
       .from(resumeVersions)
+      .leftJoin(users, eq(resumeVersions.uploadedBy, users.id))
       .where(inArray(resumeVersions.candidateId, ids))
-      .groupBy(resumeVersions.candidateId),
+      .orderBy(desc(resumeVersions.versionNumber)),
   ]);
 
   const skillMap = new Map<string, string[]>();
@@ -152,17 +179,38 @@ async function hydrateCandidates(
     skillMap.set(row.candidateId, list);
   }
   const countMap = new Map<string, number>();
-  for (const row of resumeCounts) {
-    if (row.candidateId) {
-      countMap.set(row.candidateId, row.count);
+  const latestMap = new Map<
+    string,
+    { suitabilityStatus: SuitabilityStatus; uploadedByName: string | null }
+  >();
+  const currentResumeIds = new Set(
+    rows.map((r) => r.currentResumeVersionId).filter((v): v is string => Boolean(v)),
+  );
+  for (const row of resumeRows) {
+    if (!row.candidateId) continue;
+    countMap.set(row.candidateId, (countMap.get(row.candidateId) ?? 0) + 1);
+    if (
+      row.parseStatus !== "PENDING_UPLOAD" &&
+      (currentResumeIds.has(row.id) || !latestMap.has(row.candidateId))
+    ) {
+      latestMap.set(row.candidateId, {
+        suitabilityStatus: row.suitabilityStatus as SuitabilityStatus,
+        uploadedByName: row.uploadedByName ?? null,
+      });
     }
   }
 
-  return rows.map((row) => ({
-    ...row,
-    skills: skillMap.get(row.id) ?? [],
-    resumeCount: countMap.get(row.id) ?? 0,
-  }));
+  return rows.map((row) => {
+    const latest = latestMap.get(row.id);
+    return {
+      ...row,
+      experienceBand: deriveExperienceBand(row.totalExperienceYears),
+      skills: skillMap.get(row.id) ?? [],
+      resumeCount: countMap.get(row.id) ?? 0,
+      latestSuitabilityStatus: latest?.suitabilityStatus ?? null,
+      latestUploaderName: latest?.uploadedByName ?? null,
+    };
+  });
 }
 
 async function upsertCandidateSkills(
@@ -205,6 +253,77 @@ export function createDrizzleCandidatesRepository(): CandidatesRepository {
       if (query.status) {
         conditions.push(eq(candidates.status, query.status));
       }
+      if (query.isBench !== undefined) {
+        conditions.push(eq(candidates.isBench, query.isBench === "true"));
+      }
+      if (query.availabilityStatus) {
+        conditions.push(eq(candidates.availabilityStatus, query.availabilityStatus));
+      }
+      if (query.createdBy) {
+        conditions.push(eq(candidates.createdBy, query.createdBy));
+      }
+      if (query.minExperience !== undefined) {
+        conditions.push(
+          sql`${candidates.totalExperienceYears} IS NOT NULL AND ${candidates.totalExperienceYears}::numeric >= ${query.minExperience}`,
+        );
+      }
+      if (query.maxExperience !== undefined) {
+        conditions.push(
+          sql`${candidates.totalExperienceYears} IS NOT NULL AND ${candidates.totalExperienceYears}::numeric <= ${query.maxExperience}`,
+        );
+      }
+      if (query.experienceBand) {
+        const bounds = getExperienceBandBounds(query.experienceBand);
+        if (bounds.maxExclusive !== null) {
+          conditions.push(
+            sql`${candidates.totalExperienceYears} IS NOT NULL AND ${candidates.totalExperienceYears}::numeric >= ${bounds.minInclusive} AND ${candidates.totalExperienceYears}::numeric < ${bounds.maxExclusive}`,
+          );
+        } else {
+          conditions.push(
+            sql`${candidates.totalExperienceYears} IS NOT NULL AND ${candidates.totalExperienceYears}::numeric >= ${bounds.minInclusive}`,
+          );
+        }
+      }
+      if (query.employmentPreferences && query.employmentPreferences.length > 0) {
+        const prefLiterals = sql.join(
+          query.employmentPreferences.map((p) => sql`${p}`),
+          sql`, `,
+        );
+        conditions.push(sql`${candidates.employmentPreferences} && ARRAY[${prefLiterals}]::text[]`);
+      }
+      if (query.skills && query.skills.length > 0) {
+        for (const skillName of query.skills) {
+          const normalized = skillName.toLowerCase();
+          conditions.push(
+            sql`EXISTS (
+              SELECT 1 FROM candidate_skills cs
+              INNER JOIN skills s ON s.id = cs.skill_id
+              WHERE cs.candidate_id = ${candidates.id}
+                AND lower(s.name) = ${normalized}
+            )`,
+          );
+        }
+      }
+      if (query.suitabilityStatus) {
+        conditions.push(
+          sql`EXISTS (
+            SELECT 1 FROM resume_versions rv
+            WHERE rv.candidate_id = ${candidates.id}
+              AND rv.parse_status <> 'PENDING_UPLOAD'
+              AND rv.suitability_status = ${query.suitabilityStatus}
+          )`,
+        );
+      }
+      if (query.uploadedBy) {
+        conditions.push(
+          sql`EXISTS (
+            SELECT 1 FROM resume_versions rv
+            WHERE rv.candidate_id = ${candidates.id}
+              AND rv.parse_status <> 'PENDING_UPLOAD'
+              AND rv.uploaded_by = ${query.uploadedBy}
+          )`,
+        );
+      }
       if (query.q) {
         const pattern = `%${query.q}%`;
         const searchOr = or(
@@ -237,6 +356,12 @@ export function createDrizzleCandidatesRepository(): CandidatesRepository {
           expectedCompensation: candidates.expectedCompensation,
           compensationCurrency: candidates.compensationCurrency,
           workAuthorization: candidates.workAuthorization,
+          employmentPreferences: candidates.employmentPreferences,
+          availabilityDate: candidates.availabilityDate,
+          availabilityStatus: candidates.availabilityStatus,
+          isBench: candidates.isBench,
+          benchStartDate: candidates.benchStartDate,
+          benchNotes: candidates.benchNotes,
           linkedinUrl: candidates.linkedinUrl,
           status: candidates.status,
           currentResumeVersionId: candidates.currentResumeVersionId,
@@ -255,7 +380,12 @@ export function createDrizzleCandidatesRepository(): CandidatesRepository {
       const hasMore = rows.length > query.limit;
       const pageRows = hasMore ? rows.slice(0, query.limit) : rows;
       const items = await hydrateCandidates(
-        pageRows.map((r) => ({ ...r, status: r.status as CandidateStatus })),
+        pageRows.map((r) => ({
+          ...r,
+          employmentPreferences: (r.employmentPreferences ?? []) as EmploymentPreference[],
+          availabilityStatus: r.availabilityStatus as AvailabilityStatus,
+          status: r.status as CandidateStatus,
+        })),
       );
       const last = pageRows[pageRows.length - 1];
       return {
@@ -281,6 +411,12 @@ export function createDrizzleCandidatesRepository(): CandidatesRepository {
           expectedCompensation: candidates.expectedCompensation,
           compensationCurrency: candidates.compensationCurrency,
           workAuthorization: candidates.workAuthorization,
+          employmentPreferences: candidates.employmentPreferences,
+          availabilityDate: candidates.availabilityDate,
+          availabilityStatus: candidates.availabilityStatus,
+          isBench: candidates.isBench,
+          benchStartDate: candidates.benchStartDate,
+          benchNotes: candidates.benchNotes,
           linkedinUrl: candidates.linkedinUrl,
           status: candidates.status,
           currentResumeVersionId: candidates.currentResumeVersionId,
@@ -298,7 +434,12 @@ export function createDrizzleCandidatesRepository(): CandidatesRepository {
       const row = rows[0];
       if (!row) return null;
       const [hydrated] = await hydrateCandidates([
-        { ...row, status: row.status as CandidateStatus },
+        {
+          ...row,
+          employmentPreferences: (row.employmentPreferences ?? []) as EmploymentPreference[],
+          availabilityStatus: row.availabilityStatus as AvailabilityStatus,
+          status: row.status as CandidateStatus,
+        },
       ]);
       return hydrated ?? null;
     },
@@ -339,6 +480,12 @@ export function createDrizzleCandidatesRepository(): CandidatesRepository {
               input.expectedCompensation !== undefined ? String(input.expectedCompensation) : null,
             compensationCurrency: input.compensationCurrency ?? null,
             workAuthorization: input.workAuthorization ?? null,
+            employmentPreferences: input.employmentPreferences ?? [],
+            availabilityDate: input.availabilityDate ?? null,
+            availabilityStatus: input.availabilityStatus ?? "UNKNOWN",
+            isBench: input.isBench ?? false,
+            benchStartDate: input.benchStartDate ?? null,
+            benchNotes: input.benchNotes ?? null,
             linkedinUrl: input.linkedinUrl ?? null,
             createdBy: actorId,
             updatedBy: actorId,
@@ -416,6 +563,18 @@ export function createDrizzleCandidatesRepository(): CandidatesRepository {
             ...(input.workAuthorization !== undefined
               ? { workAuthorization: input.workAuthorization }
               : {}),
+            ...(input.employmentPreferences !== undefined
+              ? { employmentPreferences: input.employmentPreferences }
+              : {}),
+            ...(input.availabilityDate !== undefined
+              ? { availabilityDate: input.availabilityDate }
+              : {}),
+            ...(input.availabilityStatus !== undefined
+              ? { availabilityStatus: input.availabilityStatus }
+              : {}),
+            ...(input.isBench !== undefined ? { isBench: input.isBench } : {}),
+            ...(input.benchStartDate !== undefined ? { benchStartDate: input.benchStartDate } : {}),
+            ...(input.benchNotes !== undefined ? { benchNotes: input.benchNotes } : {}),
             ...(input.linkedinUrl !== undefined ? { linkedinUrl: input.linkedinUrl } : {}),
             ...(input.status !== undefined ? { status: input.status } : {}),
             updatedBy: actorId,

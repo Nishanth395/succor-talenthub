@@ -18,7 +18,10 @@ import type {
   ResumeVersionRecord,
   ResumeVersionWithEvents,
 } from "@/modules/resumes/repository";
-import type { ResumeUploadIntentInput } from "@/modules/resumes/schemas";
+import type {
+  ResumeUploadIntentInput,
+  UpdateResumeSuitabilityInput,
+} from "@/modules/resumes/schemas";
 
 /**
  * Clean async queue boundary for Phase 5 Cloud Tasks integration.
@@ -265,6 +268,39 @@ export function createResumesService(deps: ResumesServiceDeps) {
         expiresInSeconds: deps.signedUrlTtlSeconds,
         filename: existing.originalFilename,
       };
+    },
+
+    async updateSuitability(
+      actor: AuthenticatedActor,
+      resumeVersionId: string,
+      input: UpdateResumeSuitabilityInput,
+      requestId: string,
+    ): Promise<ResumeVersionRecord> {
+      assertAuthorized(actor, "resumes:write");
+      const trimmedReason = input.reason?.trim() ? input.reason.trim() : null;
+      const { resume, previousStatus } = await deps.repository.updateSuitability({
+        resumeVersionId,
+        suitabilityStatus: input.suitabilityStatus,
+        reason: trimmedReason,
+        reviewerId: actor.userId,
+      });
+
+      await deps.auditWriter.write({
+        actorId: actor.userId,
+        actorRole: actor.roles[0] ?? null,
+        action: "RESUME_SUITABILITY_UPDATED",
+        entityType: "resume_version",
+        entityId: resume.id,
+        requestId,
+        changes: {
+          candidateId: resume.candidateId,
+          previousStatus,
+          suitabilityStatus: resume.suitabilityStatus,
+          hasReason: Boolean(trimmedReason),
+        },
+      });
+
+      return resume;
     },
 
     async listCandidateResumes(

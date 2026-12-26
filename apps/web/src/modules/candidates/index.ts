@@ -1,4 +1,13 @@
 export {
+  deriveExperienceBand,
+  EXPERIENCE_BAND_DEFINITIONS,
+  EXPERIENCE_BANDS,
+  getExperienceBandBounds,
+  getExperienceBandLabel,
+  type ExperienceBand,
+  type ExperienceBandDefinition,
+} from "@/modules/candidates/experience-bands";
+export {
   createDrizzleCandidatesRepository,
   type CandidateNoteRecord,
   type CandidatesRepository,
@@ -6,21 +15,29 @@ export {
   type DuplicateMatch,
 } from "@/modules/candidates/repository";
 export {
+  AVAILABILITY_STATUSES,
+  CANDIDATE_SCOPES,
   CANDIDATE_STATUSES,
   createCandidateNoteSchema,
   createCandidateSchema,
   duplicateCheckSchema,
+  EMPLOYMENT_PREFERENCES,
   listCandidatesQuerySchema,
   mergeCandidatesSchema,
   NOTE_VISIBILITIES,
+  SUITABILITY_STATUSES,
   updateCandidateSchema,
+  type AvailabilityStatus,
+  type CandidateScope,
   type CandidateStatus,
   type CreateCandidateInput,
   type CreateCandidateNoteInput,
   type DuplicateCheckInput,
+  type EmploymentPreference,
   type ListCandidatesQuery,
   type MergeCandidatesInput,
   type NoteVisibility,
+  type SuitabilityStatus,
   type UpdateCandidateInput,
 } from "@/modules/candidates/schemas";
 export { createCandidatesService } from "@/modules/candidates/service";

@@ -1,5 +1,8 @@
 import { z } from "zod";
 import { ALLOWED_RESUME_MIME_TYPES, MAX_RESUME_SIZE_BYTES } from "@/lib/storage/gcs";
+import { SUITABILITY_STATUSES, type SuitabilityStatus } from "@/modules/candidates/schemas";
+
+export { SUITABILITY_STATUSES, type SuitabilityStatus };
 
 export const RESUME_SOURCE_CHANNELS = [
   "WEB_UPLOAD",
@@ -29,4 +32,23 @@ export const resumeUploadIntentSchema = z
   })
   .strict();
 
+export const updateResumeSuitabilitySchema = z
+  .object({
+    suitabilityStatus: z.enum(SUITABILITY_STATUSES),
+    reason: z.string().trim().max(1000).nullable().optional(),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if (data.suitabilityStatus === "UNSUITABLE" || data.suitabilityStatus === "HOLD") {
+      if (!data.reason || data.reason.trim().length < 3) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["reason"],
+          message: "A reason (at least 3 characters) is required for UNSUITABLE or HOLD status.",
+        });
+      }
+    }
+  });
+
 export type ResumeUploadIntentInput = z.infer<typeof resumeUploadIntentSchema>;
+export type UpdateResumeSuitabilityInput = z.infer<typeof updateResumeSuitabilitySchema>;

@@ -70,7 +70,12 @@ export function createCandidatesService(deps: CandidatesServiceDeps) {
       query: ListCandidatesQuery,
     ): Promise<{ items: CandidateSummary[]; nextCursor: string | null }> {
       assertUnrestrictedCandidateRead(actor);
-      const result = await deps.repository.list(query);
+      const effectiveQuery: ListCandidatesQuery = {
+        ...query,
+        ...(query.scope === "MY_CANDIDATES" ? { createdBy: actor.userId } : {}),
+        ...(query.scope === "MY_UPLOADS" ? { uploadedBy: actor.userId } : {}),
+      };
+      const result = await deps.repository.list(effectiveQuery);
       return {
         items: result.items.map((c) => redactCandidateCompensation(actor, c)),
         nextCursor: result.nextCursor,
@@ -119,6 +124,9 @@ export function createCandidatesService(deps: CandidatesServiceDeps) {
           fullName: created.fullName,
           primaryEmail: created.primaryEmail,
           status: created.status,
+          isBench: created.isBench,
+          employmentPreferences: created.employmentPreferences,
+          availabilityStatus: created.availabilityStatus,
         },
       });
 
@@ -140,7 +148,13 @@ export function createCandidatesService(deps: CandidatesServiceDeps) {
         entityType: "candidate",
         entityId: updated.id,
         requestId,
-        changes: { updatedFields: Object.keys(input) },
+        changes: {
+          updatedFields: Object.keys(input),
+          ...(input.isBench !== undefined ? { isBench: updated.isBench } : {}),
+          ...(input.availabilityStatus !== undefined
+            ? { availabilityStatus: updated.availabilityStatus }
+            : {}),
+        },
       });
       return updated;
     },

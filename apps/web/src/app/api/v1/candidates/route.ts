@@ -31,6 +31,17 @@ export async function GET(request: Request) {
     const parsed = listCandidatesQuerySchema.safeParse({
       q: url.searchParams.get("q") ?? undefined,
       status: url.searchParams.get("status") ?? undefined,
+      skills: url.searchParams.get("skills") ?? undefined,
+      minExperience: url.searchParams.get("minExperience") ?? undefined,
+      maxExperience: url.searchParams.get("maxExperience") ?? undefined,
+      experienceBand: url.searchParams.get("experienceBand") ?? undefined,
+      employmentPreferences: url.searchParams.get("employmentPreferences") ?? undefined,
+      availabilityStatus: url.searchParams.get("availabilityStatus") ?? undefined,
+      isBench: url.searchParams.get("isBench") ?? undefined,
+      suitabilityStatus: url.searchParams.get("suitabilityStatus") ?? undefined,
+      scope: url.searchParams.get("scope") ?? undefined,
+      createdBy: url.searchParams.get("createdBy") ?? undefined,
+      uploadedBy: url.searchParams.get("uploadedBy") ?? undefined,
       limit: url.searchParams.get("limit") ?? undefined,
       cursor: url.searchParams.get("cursor") ?? undefined,
     });

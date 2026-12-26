@@ -4,7 +4,11 @@ import { and, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm"
 import { getDb } from "@/lib/db";
 import { candidates, resumeEvents, resumeVersions, users } from "@/lib/db/schema";
 import { NotFoundError } from "@/lib/errors";
-import type { ResumeParseStatus, ResumeSourceChannel } from "@/modules/resumes/schemas";
+import type {
+  ResumeParseStatus,
+  ResumeSourceChannel,
+  SuitabilityStatus,
+} from "@/modules/resumes/schemas";
 
 export interface ResumeVersionRecord {
   id: string;
@@ -24,6 +28,11 @@ export interface ResumeVersionRecord {
   parseStatus: ResumeParseStatus;
   parseError: string | null;
   parsedAt: Date | null;
+  suitabilityStatus: SuitabilityStatus;
+  suitabilityReason: string | null;
+  suitabilityReviewedBy: string | null;
+  suitabilityReviewedByName?: string | null;
+  suitabilityReviewedAt: Date | null;
 }
 
 export interface ResumeEventRecord {
@@ -73,7 +82,24 @@ export interface ResumesRepository {
     actorId: string | null;
     metadata?: Record<string, unknown>;
   }): Promise<void>;
+  updateSuitability(params: {
+    resumeVersionId: string;
+    suitabilityStatus: SuitabilityStatus;
+    reason: string | null;
+    reviewerId: string;
+  }): Promise<{ resume: ResumeVersionRecord; previousStatus: SuitabilityStatus }>;
   listByCandidate(candidateId: string): Promise<ResumeVersionWithEvents[]>;
+}
+
+async function loadUserNames(userIds: string[]): Promise<Map<string, string>> {
+  const unique = Array.from(new Set(userIds.filter(Boolean)));
+  if (unique.length === 0) return new Map();
+  const db = getDb();
+  const rows = await db
+    .select({ id: users.id, fullName: users.fullName })
+    .from(users)
+    .where(inArray(users.id, unique));
+  return new Map(rows.map((r) => [r.id, r.fullName]));
 }
 
 export function createDrizzleResumesRepository(): ResumesRepository {
@@ -138,6 +164,7 @@ export function createDrizzleResumesRepository(): ResumesRepository {
           ...inserted,
           sourceChannel: inserted.sourceChannel as ResumeSourceChannel,
           parseStatus: inserted.parseStatus as ResumeParseStatus,
+          suitabilityStatus: inserted.suitabilityStatus as SuitabilityStatus,
         };
       });
     },
@@ -163,6 +190,10 @@ export function createDrizzleResumesRepository(): ResumesRepository {
           parseStatus: resumeVersions.parseStatus,
           parseError: resumeVersions.parseError,
           parsedAt: resumeVersions.parsedAt,
+          suitabilityStatus: resumeVersions.suitabilityStatus,
+          suitabilityReason: resumeVersions.suitabilityReason,
+          suitabilityReviewedBy: resumeVersions.suitabilityReviewedBy,
+          suitabilityReviewedAt: resumeVersions.suitabilityReviewedAt,
         })
         .from(resumeVersions)
         .leftJoin(users, eq(resumeVersions.uploadedBy, users.id))
@@ -171,10 +202,17 @@ export function createDrizzleResumesRepository(): ResumesRepository {
 
       const row = rows[0];
       if (!row) return null;
+      const reviewerNameMap = row.suitabilityReviewedBy
+        ? await loadUserNames([row.suitabilityReviewedBy])
+        : new Map<string, string>();
       return {
         ...row,
         sourceChannel: row.sourceChannel as ResumeSourceChannel,
         parseStatus: row.parseStatus as ResumeParseStatus,
+        suitabilityStatus: row.suitabilityStatus as SuitabilityStatus,
+        suitabilityReviewedByName: row.suitabilityReviewedBy
+          ? (reviewerNameMap.get(row.suitabilityReviewedBy) ?? null)
+          : null,
       };
     },
 
@@ -273,6 +311,51 @@ export function createDrizzleResumesRepository(): ResumesRepository {
       });
     },
 
+    async updateSuitability(params) {
+      const db = getDb();
+      const previousStatus = await db.transaction(async (tx) => {
+        const [existing] = await tx
+          .select({
+            id: resumeVersions.id,
+            suitabilityStatus: resumeVersions.suitabilityStatus,
+          })
+          .from(resumeVersions)
+          .where(eq(resumeVersions.id, params.resumeVersionId))
+          .for("update")
+          .limit(1);
+        if (!existing) {
+          throw new NotFoundError("Resume version not found.");
+        }
+
+        const prev = existing.suitabilityStatus as SuitabilityStatus;
+        await tx
+          .update(resumeVersions)
+          .set({
+            suitabilityStatus: params.suitabilityStatus,
+            suitabilityReason: params.reason,
+            suitabilityReviewedBy: params.reviewerId,
+            suitabilityReviewedAt: new Date(),
+          })
+          .where(eq(resumeVersions.id, params.resumeVersionId));
+
+        await tx.insert(resumeEvents).values({
+          resumeVersionId: params.resumeVersionId,
+          eventType: "SUITABILITY_REVIEWED",
+          actorId: params.reviewerId,
+          metadata: {
+            previousStatus: prev,
+            suitabilityStatus: params.suitabilityStatus,
+            reason: params.reason,
+          },
+        });
+        return prev;
+      });
+
+      const refreshed = await this.findById(params.resumeVersionId);
+      if (!refreshed) throw new NotFoundError("Resume version not found.");
+      return { resume: refreshed, previousStatus };
+    },
+
     async listByCandidate(candidateId) {
       const db = getDb();
       const versions = await db
@@ -294,6 +377,10 @@ export function createDrizzleResumesRepository(): ResumesRepository {
           parseStatus: resumeVersions.parseStatus,
           parseError: resumeVersions.parseError,
           parsedAt: resumeVersions.parsedAt,
+          suitabilityStatus: resumeVersions.suitabilityStatus,
+          suitabilityReason: resumeVersions.suitabilityReason,
+          suitabilityReviewedBy: resumeVersions.suitabilityReviewedBy,
+          suitabilityReviewedAt: resumeVersions.suitabilityReviewedAt,
         })
         .from(resumeVersions)
         .leftJoin(users, eq(resumeVersions.uploadedBy, users.id))
@@ -308,20 +395,27 @@ export function createDrizzleResumesRepository(): ResumesRepository {
 
       if (versions.length === 0) return [];
       const versionIds = versions.map((v) => v.id);
-      const events = await db
-        .select({
-          id: resumeEvents.id,
-          resumeVersionId: resumeEvents.resumeVersionId,
-          eventType: resumeEvents.eventType,
-          actorId: resumeEvents.actorId,
-          actorName: users.fullName,
-          metadata: resumeEvents.metadata,
-          createdAt: resumeEvents.createdAt,
-        })
-        .from(resumeEvents)
-        .leftJoin(users, eq(resumeEvents.actorId, users.id))
-        .where(inArray(resumeEvents.resumeVersionId, versionIds))
-        .orderBy(desc(resumeEvents.createdAt));
+      const reviewerIds = versions
+        .map((v) => v.suitabilityReviewedBy)
+        .filter((v): v is string => Boolean(v));
+
+      const [events, reviewerNameMap] = await Promise.all([
+        db
+          .select({
+            id: resumeEvents.id,
+            resumeVersionId: resumeEvents.resumeVersionId,
+            eventType: resumeEvents.eventType,
+            actorId: resumeEvents.actorId,
+            actorName: users.fullName,
+            metadata: resumeEvents.metadata,
+            createdAt: resumeEvents.createdAt,
+          })
+          .from(resumeEvents)
+          .leftJoin(users, eq(resumeEvents.actorId, users.id))
+          .where(inArray(resumeEvents.resumeVersionId, versionIds))
+          .orderBy(desc(resumeEvents.createdAt)),
+        loadUserNames(reviewerIds),
+      ]);
 
       const eventMap = new Map<string, ResumeEventRecord[]>();
       for (const ev of events) {
@@ -334,6 +428,10 @@ export function createDrizzleResumesRepository(): ResumesRepository {
         ...v,
         sourceChannel: v.sourceChannel as ResumeSourceChannel,
         parseStatus: v.parseStatus as ResumeParseStatus,
+        suitabilityStatus: v.suitabilityStatus as SuitabilityStatus,
+        suitabilityReviewedByName: v.suitabilityReviewedBy
+          ? (reviewerNameMap.get(v.suitabilityReviewedBy) ?? null)
+          : null,
         events: eventMap.get(v.id) ?? [],
       }));
     },

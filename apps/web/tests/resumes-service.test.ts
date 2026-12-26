@@ -42,6 +42,11 @@ function makeVersion(overrides: Partial<ResumeVersionRecord> = {}): ResumeVersio
     parseStatus: "PENDING_UPLOAD",
     parseError: null,
     parsedAt: null,
+    suitabilityStatus: "UNREVIEWED",
+    suitabilityReason: null,
+    suitabilityReviewedBy: null,
+    suitabilityReviewedByName: null,
+    suitabilityReviewedAt: null,
     ...overrides,
   };
 }
@@ -90,6 +95,16 @@ function makeMocks(existing: ResumeVersionRecord | null = makeVersion()) {
     appendEvent: vi.fn(async (p) => {
       events.push(p.eventType);
     }),
+    updateSuitability: vi.fn(async (p) => ({
+      resume: {
+        ...(existing ?? makeVersion()),
+        suitabilityStatus: p.suitabilityStatus,
+        suitabilityReason: p.reason,
+        suitabilityReviewedBy: p.reviewerId,
+        suitabilityReviewedAt: new Date("2026-12-26T12:00:00Z"),
+      },
+      previousStatus: (existing?.suitabilityStatus ?? "UNREVIEWED") as "UNREVIEWED",
+    })),
     listByCandidate: vi.fn(async () => []),
   };
 

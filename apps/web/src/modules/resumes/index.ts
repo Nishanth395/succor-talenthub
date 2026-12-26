@@ -9,9 +9,13 @@ export {
   RESUME_PARSE_STATUSES,
   RESUME_SOURCE_CHANNELS,
   resumeUploadIntentSchema,
+  SUITABILITY_STATUSES,
+  updateResumeSuitabilitySchema,
   type ResumeParseStatus,
   type ResumeSourceChannel,
   type ResumeUploadIntentInput,
+  type SuitabilityStatus,
+  type UpdateResumeSuitabilityInput,
 } from "@/modules/resumes/schemas";
 export {
   createResumesService,
