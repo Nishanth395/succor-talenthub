@@ -5,6 +5,7 @@ import { authenticateRequest } from "@/lib/auth/session";
 import { createDrizzleUserRepository } from "@/lib/auth/user-repository";
 import { getServerEnv } from "@/lib/env";
 import { getOrCreateRequestId, toErrorEnvelope } from "@/lib/errors";
+import { logServerError } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +43,9 @@ export async function GET(request: Request) {
     );
   } catch (err) {
     const { status, body } = toErrorEnvelope(err, requestId);
+    if (status >= 500) {
+      logServerError("Auth /me failed", requestId, err);
+    }
     return NextResponse.json(body, {
       status,
       headers: { "X-Request-Id": requestId },
