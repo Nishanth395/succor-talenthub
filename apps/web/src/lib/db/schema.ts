@@ -579,3 +579,76 @@ export const aiProcessingJobs = pgTable(
   },
   (table) => [index("idx_ai_processing_jobs_status").on(table.status, table.createdAt)],
 );
+
+/**
+ * Phase 7: HR & Workforce Management (strictly scoped to HR and SUPER_ADMIN).
+ */
+export const offers = pgTable(
+  "offers",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    submissionId: uuid("submission_id")
+      .notNull()
+      .unique()
+      .references(() => submissions.id, { onDelete: "restrict" }),
+    candidateId: uuid("candidate_id")
+      .notNull()
+      .references(() => candidates.id, { onDelete: "restrict" }),
+    jobId: uuid("job_id")
+      .notNull()
+      .references(() => jobs.id, { onDelete: "restrict" }),
+    currency: char("currency", { length: 3 }).default("INR").notNull(),
+    baseCompensation: numeric("base_compensation", { precision: 12, scale: 2 }),
+    compensationDetails: jsonb("compensation_details")
+      .$type<Record<string, unknown>>()
+      .default({})
+      .notNull(),
+    startDate: date("start_date"),
+    status: text("status").default("DRAFT").notNull(),
+    notes: text("notes"),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    approvedBy: uuid("approved_by").references(() => users.id, { onDelete: "set null" }),
+    updatedBy: uuid("updated_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("idx_offers_status_updated").on(table.status, table.updatedAt)],
+);
+
+export const onboardingRecords = pgTable(
+  "onboarding_records",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    offerId: uuid("offer_id")
+      .notNull()
+      .unique()
+      .references(() => offers.id, { onDelete: "restrict" }),
+    candidateId: uuid("candidate_id")
+      .notNull()
+      .references(() => candidates.id, { onDelete: "restrict" }),
+    employeeCode: text("employee_code").unique(),
+    hrOwnerId: uuid("hr_owner_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    checklist: jsonb("checklist")
+      .$type<Array<{ item: string; completed: boolean }>>()
+      .default([])
+      .notNull(),
+    status: text("status").default("PRE_BOARDING").notNull(),
+    joinedAt: date("joined_at"),
+    notes: text("notes"),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    updatedBy: uuid("updated_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("idx_onboarding_status_updated").on(table.status, table.updatedAt)],
+);

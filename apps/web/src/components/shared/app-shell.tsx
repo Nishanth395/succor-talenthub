@@ -34,9 +34,9 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Search", href: "/search", icon: Search, phase: "Phase 6" },
   { label: "Jobs", href: "/jobs", icon: Briefcase, phase: "Phase 5" },
   { label: "Accounts", href: "/accounts", icon: Building2, phase: "Phase 5" },
-  { label: "HR & Onboarding", href: "#hr", icon: UserCheck, phase: "Phase 6" },
-  { label: "Integrations", href: "#integrations", icon: Mail, phase: "Phase 7" },
-  { label: "Audit Logs", href: "#audit", icon: ClipboardList, phase: "Phase 6" },
+  { label: "HR & Onboarding", href: "/hr", icon: UserCheck, phase: "Phase 7" },
+  { label: "Integrations", href: "#integrations", icon: Mail, phase: "Phase 8" },
+  { label: "Audit Logs", href: "/audit-logs", icon: ClipboardList, phase: "Phase 7" },
   { label: "Admin", href: "/admin/users", icon: ShieldCheck, phase: "Phase 2" },
 ];
 
