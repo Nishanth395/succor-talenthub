@@ -30,7 +30,7 @@ export interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { label: "Overview", href: "/", icon: LayoutDashboard, phase: "Phase 1" },
-  { label: "Candidates", href: "#candidates", icon: Users, phase: "Phase 3" },
+  { label: "Candidates", href: "/candidates", icon: Users, phase: "Phase 4" },
   { label: "Search", href: "#search", icon: Search, phase: "Phase 4" },
   { label: "Jobs", href: "#jobs", icon: Briefcase, phase: "Phase 5" },
   { label: "Accounts", href: "#accounts", icon: Building2, phase: "Phase 5" },

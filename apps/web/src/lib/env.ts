@@ -61,6 +61,7 @@ const serverEnvSchema = z
     GCP_PROJECT_ID: z.string().min(1).optional(),
     GCP_REGION: z.string().min(1).default("asia-south1"),
     GCS_RESUMES_BUCKET: z.string().min(1).optional(),
+    GCS_SIGNER_SERVICE_ACCOUNT: z.string().email().optional(),
     GCS_SIGNED_URL_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(300),
 
     DATABASE_URL: z

@@ -92,3 +92,42 @@ export function parseLogLevel(raw: string | undefined): LogLevel {
 }
 
 export const logger = createLogger("talenthub-web", parseLogLevel(process.env.LOG_LEVEL));
+
+/**
+ * Logs safe server-side diagnostics for unexpected 5xx failures without
+ * exposing raw credentials, tokens, signed URLs, or full SQL payloads.
+ */
+export function logServerError(
+  message: string,
+  requestId: string,
+  err: unknown,
+  extra?: Record<string, unknown>,
+): void {
+  const errObj = err as {
+    name?: string;
+    code?: string | number;
+    status?: number;
+    response?: { status?: number; data?: { error?: { status?: string; message?: string } } };
+    cause?: { code?: string };
+  } | null;
+  const gcpError = errObj?.response?.data?.error;
+  const rawMessage =
+    typeof (err as { message?: unknown } | null)?.message === "string"
+      ? (err as { message: string }).message
+      : null;
+  const safeMessage = rawMessage
+    ? rawMessage
+        .replace(/https?:\/\/\S+/gi, "[URL]")
+        .replace(/Bearer\s+\S+/gi, "Bearer [REDACTED]")
+        .slice(0, 240)
+    : null;
+  logger.error(message, {
+    requestId,
+    ...extra,
+    errorName: errObj?.name ?? "UnknownError",
+    errorCode: errObj?.cause?.code ?? errObj?.code ?? null,
+    httpStatus: errObj?.response?.status ?? errObj?.status ?? null,
+    gcpStatus: gcpError?.status ?? null,
+    reason: typeof gcpError?.message === "string" ? gcpError.message.slice(0, 200) : safeMessage,
+  });
+}
