@@ -2,6 +2,7 @@ import {
   bigint,
   boolean,
   char,
+  customType,
   date,
   index,
   integer,
@@ -15,6 +16,12 @@ import {
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType() {
+    return "bytea";
+  },
+});
 
 /**
  * Phase 1 baseline smoke-check table (preserved unchanged).
@@ -651,4 +658,57 @@ export const onboardingRecords = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [index("idx_onboarding_status_updated").on(table.status, table.updatedAt)],
+);
+
+/**
+ * Phase 8: Google Workspace & Microsoft 365 OAuth Email Integrations.
+ * Tokens are stored exclusively as encrypted `bytea` blobs (never plaintext).
+ */
+export const oauthConnections = pgTable(
+  "oauth_connections",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    provider: text("provider").notNull(),
+    providerEmail: text("provider_email").notNull(),
+    scopes: text("scopes").array().default([]).notNull(),
+    encryptedAccessToken: bytea("encrypted_access_token").notNull(),
+    encryptedRefreshToken: bytea("encrypted_refresh_token").notNull(),
+    kmsKeyVersion: text("kms_key_version").notNull(),
+    tokenExpiresAt: timestamp("token_expires_at", { withTimezone: true }).notNull(),
+    syncCursor: text("sync_cursor"),
+    syncStatus: text("sync_status").default("ACTIVE").notNull(),
+    lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("idx_oauth_connections_user").on(table.userId, table.syncStatus)],
+);
+
+export const emailMessages = pgTable(
+  "email_messages",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    oauthConnectionId: uuid("oauth_connection_id")
+      .notNull()
+      .references(() => oauthConnections.id, { onDelete: "cascade" }),
+    providerMessageId: text("provider_message_id").notNull(),
+    threadId: text("thread_id"),
+    direction: text("direction").default("INBOUND").notNull(),
+    fromAddress: text("from_address").notNull(),
+    toAddresses: text("to_addresses").array().default([]).notNull(),
+    subject: text("subject"),
+    hasAttachments: boolean("has_attachments").default(false).notNull(),
+    ingestedResumeVersionId: uuid("ingested_resume_version_id").references(
+      () => resumeVersions.id,
+      { onDelete: "set null" },
+    ),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_email_messages_connection_received").on(table.oauthConnectionId, table.receivedAt),
+  ],
 );

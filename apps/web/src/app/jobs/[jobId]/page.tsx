@@ -7,6 +7,7 @@ import { ArrowLeft, Send, UserPlus } from "lucide-react";
 import { AppShell } from "@/components/shared/app-shell";
 import { useAuth } from "@/components/shared/auth-provider";
 import { PageHeader } from "@/components/shared/page-header";
+import { SearchableSelect, type SelectOption } from "@/components/shared/searchable-select";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -73,6 +74,8 @@ export default function JobDetailPage() {
   const [assigneeUserId, setAssigneeUserId] = React.useState("");
   const [submitCandidateId, setSubmitCandidateId] = React.useState("");
   const [submitNotes, setSubmitNotes] = React.useState("");
+  const [recruiterOptions, setRecruiterOptions] = React.useState<SelectOption[]>([]);
+  const [candidateOptions, setCandidateOptions] = React.useState<SelectOption[]>([]);
 
   const canAssign = Boolean(user?.permissions.includes("jobs:assign"));
   const isAssignedToThisJob = Boolean(
@@ -122,6 +125,54 @@ export default function JobDetailPage() {
   React.useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  React.useEffect(() => {
+    if (canAssign) {
+      void fetch("/api/v1/users/options?role=RECRUITER", {
+        credentials: "same-origin",
+        cache: "no-store",
+      })
+        .then((r) => (r.ok ? r.json() : { data: [] }))
+        .then((payload: { data?: Array<{ id: string; fullName: string; email: string }> }) => {
+          setRecruiterOptions(
+            (payload.data ?? []).map((u) => ({
+              value: u.id,
+              label: u.fullName,
+              description: u.email,
+            })),
+          );
+        });
+    }
+  }, [canAssign]);
+
+  React.useEffect(() => {
+    if (canWritePipeline) {
+      void fetch("/api/v1/candidates?limit=100", {
+        credentials: "same-origin",
+        cache: "no-store",
+      })
+        .then((r) => (r.ok ? r.json() : { data: [] }))
+        .then(
+          (payload: {
+            data?: Array<{
+              id: string;
+              fullName: string;
+              primaryEmail: string | null;
+              currentTitle: string | null;
+            }>;
+          }) => {
+            setCandidateOptions(
+              (payload.data ?? []).map((c) => ({
+                value: c.id,
+                label: c.fullName,
+                description:
+                  [c.currentTitle, c.primaryEmail].filter(Boolean).join(" · ") || undefined,
+              })),
+            );
+          },
+        );
+    }
+  }, [canWritePipeline]);
 
   async function handleAssign(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -296,15 +347,17 @@ export default function JobDetailPage() {
                   </ul>
                 )}
                 {canAssign ? (
-                  <form onSubmit={handleAssign} className="flex flex-wrap gap-2 pt-2">
-                    <Input
-                      required
-                      placeholder="Recruiter User UUID"
+                  <form onSubmit={handleAssign} className="flex flex-wrap items-center gap-2 pt-2">
+                    <SearchableSelect
+                      options={recruiterOptions}
                       value={assigneeUserId}
-                      onChange={(e) => setAssigneeUserId(e.target.value)}
+                      onChange={setAssigneeUserId}
+                      placeholder="Select recruiter..."
+                      searchPlaceholder="Search recruiter name or email..."
+                      emptyMessage="No active recruiters found."
                       className="max-w-sm"
                     />
-                    <Button type="submit" size="sm">
+                    <Button type="submit" size="sm" disabled={!assigneeUserId}>
                       Assign Primary Recruiter
                     </Button>
                   </form>
@@ -325,18 +378,20 @@ export default function JobDetailPage() {
                     onSubmit={handleSubmitCandidate}
                     className="grid gap-2 rounded-md border p-3 sm:grid-cols-3"
                   >
-                    <Input
-                      required
-                      placeholder="Candidate UUID"
+                    <SearchableSelect
+                      options={candidateOptions}
                       value={submitCandidateId}
-                      onChange={(e) => setSubmitCandidateId(e.target.value)}
+                      onChange={setSubmitCandidateId}
+                      placeholder="Select candidate..."
+                      searchPlaceholder="Search candidate name or email..."
+                      emptyMessage="No candidates found."
                     />
                     <Input
                       placeholder="Submission notes (optional)"
                       value={submitNotes}
                       onChange={(e) => setSubmitNotes(e.target.value)}
                     />
-                    <Button type="submit" size="sm">
+                    <Button type="submit" size="sm" disabled={!submitCandidateId}>
                       <Send className="mr-1.5 h-4 w-4" aria-hidden="true" />
                       Submit Candidate
                     </Button>

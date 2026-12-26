@@ -7,6 +7,7 @@ import { ArrowLeft, Briefcase, Lock, UserPlus } from "lucide-react";
 import { AppShell } from "@/components/shared/app-shell";
 import { useAuth } from "@/components/shared/auth-provider";
 import { PageHeader } from "@/components/shared/page-header";
+import { SearchableSelect, type SelectOption } from "@/components/shared/searchable-select";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -75,6 +76,7 @@ export default function AccountDetailPage() {
   const [memberUserId, setMemberUserId] = React.useState("");
   const [canViewComm, setCanViewComm] = React.useState(false);
   const [canEditComm, setCanEditComm] = React.useState(false);
+  const [userOptions, setUserOptions] = React.useState<SelectOption[]>([]);
 
   const isSuperAdmin = Boolean(user?.roles.includes("SUPER_ADMIN"));
   const canWriteAccount = Boolean(
@@ -134,6 +136,29 @@ export default function AccountDetailPage() {
   React.useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  React.useEffect(() => {
+    if (isSuperAdmin) {
+      void fetch("/api/v1/users/options", {
+        credentials: "same-origin",
+        cache: "no-store",
+      })
+        .then((r) => (r.ok ? r.json() : { data: [] }))
+        .then(
+          (payload: {
+            data?: Array<{ id: string; fullName: string; email: string; roles: string[] }>;
+          }) => {
+            setUserOptions(
+              (payload.data ?? []).map((u) => ({
+                value: u.id,
+                label: u.fullName,
+                description: `${u.email}${u.roles.length ? ` · ${u.roles.join(", ")}` : ""}`,
+              })),
+            );
+          },
+        );
+    }
+  }, [isSuperAdmin]);
 
   async function handleAddContact(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -379,13 +404,16 @@ export default function AccountDetailPage() {
                     </ul>
                   )}
                   <form onSubmit={handleAddMembership} className="grid gap-3 pt-2 sm:grid-cols-4">
-                    <Input
-                      required
-                      placeholder="User UUID"
-                      value={memberUserId}
-                      onChange={(e) => setMemberUserId(e.target.value)}
-                      className="sm:col-span-2"
-                    />
+                    <div className="sm:col-span-2">
+                      <SearchableSelect
+                        options={userOptions}
+                        value={memberUserId}
+                        onChange={setMemberUserId}
+                        placeholder="Select user..."
+                        searchPlaceholder="Search name or email..."
+                        emptyMessage="No active users found."
+                      />
+                    </div>
                     <div className="flex items-center gap-4 text-xs">
                       <label className="flex items-center gap-1.5">
                         <input
@@ -404,7 +432,7 @@ export default function AccountDetailPage() {
                         Edit Commercial
                       </label>
                     </div>
-                    <Button type="submit" size="sm">
+                    <Button type="submit" size="sm" disabled={!memberUserId}>
                       Assign Member
                     </Button>
                   </form>

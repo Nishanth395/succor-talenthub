@@ -6,6 +6,7 @@ import { AppShell } from "@/components/shared/app-shell";
 import { useAuth } from "@/components/shared/auth-provider";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
+import { SearchableSelect, type SelectOption } from "@/components/shared/searchable-select";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -46,6 +47,7 @@ export default function HrPage() {
   const [currency, setCurrency] = React.useState("INR");
   const [baseComp, setBaseComp] = React.useState("");
   const [startDate, setStartDate] = React.useState("");
+  const [submissionOptions, setSubmissionOptions] = React.useState<SelectOption[]>([]);
 
   const canAccess = Boolean(
     user && (user.roles.includes("HR") || user.roles.includes("SUPER_ADMIN")),
@@ -65,6 +67,29 @@ export default function HrPage() {
       }
       setOffers(((await offersRes.json()) as { data?: OfferRow[] }).data ?? []);
       setOnboarding(((await onbRes.json()) as { data?: OnboardingRow[] }).data ?? []);
+
+      const subOptRes = await fetch("/api/v1/offers/submission-options", {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (subOptRes.ok) {
+        const payload = (await subOptRes.json()) as {
+          data?: Array<{
+            id: string;
+            candidateName: string;
+            jobCode: string;
+            jobTitle: string;
+            stageCode: string;
+          }>;
+        };
+        setSubmissionOptions(
+          (payload.data ?? []).map((s) => ({
+            value: s.id,
+            label: `${s.candidateName} — ${s.jobTitle}`,
+            description: `${s.jobCode} · Stage: ${s.stageCode}`,
+          })),
+        );
+      }
     } finally {
       setLoading(false);
     }
@@ -178,13 +203,16 @@ export default function HrPage() {
                 </CardHeader>
                 <CardContent>
                   <form onSubmit={handleCreateOffer} className="grid gap-3 sm:grid-cols-4">
-                    <Input
-                      required
-                      placeholder="Submission UUID"
-                      value={submissionId}
-                      onChange={(e) => setSubmissionId(e.target.value)}
-                      className="sm:col-span-2"
-                    />
+                    <div className="sm:col-span-2">
+                      <SearchableSelect
+                        options={submissionOptions}
+                        value={submissionId}
+                        onChange={setSubmissionId}
+                        placeholder="Select candidate submission..."
+                        searchPlaceholder="Search candidate or job..."
+                        emptyMessage="No eligible submissions without offers."
+                      />
+                    </div>
                     <Input
                       required
                       maxLength={3}
@@ -205,7 +233,7 @@ export default function HrPage() {
                       value={startDate}
                       onChange={(e) => setStartDate(e.target.value)}
                     />
-                    <Button type="submit" size="sm">
+                    <Button type="submit" size="sm" disabled={!submissionId}>
                       Save Draft Offer
                     </Button>
                   </form>

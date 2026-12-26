@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/components/shared/auth-provider";
 import { Button } from "@/components/ui/button";
+import { filterNavItemsForRoles } from "@/lib/auth/navigation";
 import { ROLE_LABELS } from "@/lib/constants/roles";
 import { cn } from "@/lib/utils";
 
@@ -35,7 +36,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Jobs", href: "/jobs", icon: Briefcase, phase: "Phase 5" },
   { label: "Accounts", href: "/accounts", icon: Building2, phase: "Phase 5" },
   { label: "HR & Onboarding", href: "/hr", icon: UserCheck, phase: "Phase 7" },
-  { label: "Integrations", href: "#integrations", icon: Mail, phase: "Phase 8" },
+  { label: "Integrations", href: "/integrations", icon: Mail, phase: "Phase 8" },
   { label: "Audit Logs", href: "/audit-logs", icon: ClipboardList, phase: "Phase 7" },
   { label: "Admin", href: "/admin/users", icon: ShieldCheck, phase: "Phase 2" },
 ];
@@ -49,9 +50,14 @@ export function AppShell({ children }: AppShellProps) {
   const { user, signOut } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
 
+  const visibleNavItems = React.useMemo(
+    () => filterNavItemsForRoles(NAV_ITEMS, user?.roles),
+    [user?.roles],
+  );
+
   const navigationList = (
     <nav aria-label="Main navigation" className="flex flex-1 flex-col gap-1 p-3">
-      {NAV_ITEMS.map((item) => {
+      {visibleNavItems.map((item) => {
         const Icon = item.icon;
         const isCurrent = item.href === pathname;
         const isPlanned = item.href.startsWith("#");

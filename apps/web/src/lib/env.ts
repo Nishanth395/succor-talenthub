@@ -93,6 +93,15 @@ const serverEnvSchema = z
       .enum(["true", "false"])
       .default("true")
       .transform((v) => v === "true"),
+
+    // Phase 8: Optional OAuth email integrations (fail closed when unconfigured)
+    GOOGLE_OAUTH_CLIENT_ID: z.string().min(1).optional(),
+    GOOGLE_OAUTH_REDIRECT_URI: z.string().url().optional(),
+    MS_GRAPH_CLIENT_ID: z.string().min(1).optional(),
+    MS_GRAPH_TENANT_ID: z.string().min(1).optional(),
+    MS_GRAPH_REDIRECT_URI: z.string().url().optional(),
+    OAUTH_STATE_SECRET: z.string().min(32).optional(),
+    KMS_TOKEN_KEY_NAME: z.string().min(1).optional(),
   })
   .superRefine((env, ctx) => {
     const addIssue = (path: string, message: string) => {
