@@ -1,11 +1,11 @@
 import "server-only";
 
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import type { AuditLogWriter, UserLookupRepository } from "@/lib/auth/session";
 import type { AuditEventInput, InternalUserRecord } from "@/lib/auth/types";
 import { ROLES, type RoleCode } from "@/lib/constants/roles";
 import { getDb } from "@/lib/db";
-import { auditLogs, roles, userRoles, users } from "@/lib/db/schema";
+import { accountTeamMemberships, auditLogs, roles, userRoles, users } from "@/lib/db/schema";
 import { redactSensitiveData } from "@/lib/logger";
 
 function isRoleCode(value: string): value is RoleCode {
@@ -50,11 +50,27 @@ export function createDrizzleUserRepository(): UserLookupRepository {
         .map((row) => row.code)
         .filter((code): code is RoleCode => isRoleCode(code));
 
+      const membershipRows = await db
+        .select({
+          accountId: accountTeamMemberships.accountId,
+          canViewCommercial: accountTeamMemberships.canViewCommercial,
+          canEditCommercial: accountTeamMemberships.canEditCommercial,
+        })
+        .from(accountTeamMemberships)
+        .where(
+          and(eq(accountTeamMemberships.userId, user.id), isNull(accountTeamMemberships.endedAt)),
+        );
+
       return {
         ...user,
         roles: assignedRoles,
-        // Account ownership mapping will be populated once Phase 5 `accounts` tables land.
-        managedAccountIds: [],
+        managedAccountIds: membershipRows.map((m) => m.accountId),
+        commercialReadAccountIds: membershipRows
+          .filter((m) => m.canViewCommercial)
+          .map((m) => m.accountId),
+        commercialWriteAccountIds: membershipRows
+          .filter((m) => m.canEditCommercial)
+          .map((m) => m.accountId),
       };
     },
 

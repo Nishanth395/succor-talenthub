@@ -1,0 +1,22 @@
+export type PipelineStageCode =
+  | "SOURCED"
+  | "SCREENING"
+  | "SUBMITTED_TO_CLIENT"
+  | "INTERVIEW"
+  | "OFFER"
+  | "HIRED"
+  | "REJECTED"
+  | "WITHDRAWN";
+
+export const ALLOWED_STAGE_TRANSITIONS: Readonly<
+  Record<PipelineStageCode, readonly PipelineStageCode[]>
+> = {
+  SOURCED: ["SCREENING", "REJECTED", "WITHDRAWN"],
+  SCREENING: ["SUBMITTED_TO_CLIENT", "REJECTED", "WITHDRAWN"],
+  SUBMITTED_TO_CLIENT: ["INTERVIEW", "OFFER", "REJECTED", "WITHDRAWN"],
+  INTERVIEW: ["INTERVIEW", "OFFER", "REJECTED", "WITHDRAWN"],
+  OFFER: ["HIRED", "REJECTED", "WITHDRAWN"],
+  HIRED: [],
+  REJECTED: [],
+  WITHDRAWN: [],
+};

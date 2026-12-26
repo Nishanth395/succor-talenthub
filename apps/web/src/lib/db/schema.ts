@@ -1,6 +1,8 @@
 import {
   bigint,
   boolean,
+  char,
+  date,
   index,
   integer,
   jsonb,
@@ -231,4 +233,302 @@ export const resumeEvents = pgTable(
   (table) => [
     index("idx_resume_events_version_created").on(table.resumeVersionId, table.createdAt),
   ],
+);
+
+/**
+ * Phase 5: Client Accounts, Jobs & Recruitment Pipeline
+ */
+
+export const accounts = pgTable(
+  "accounts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    accountCode: text("account_code").notNull().unique(),
+    name: text("name").notNull(),
+    industry: text("industry"),
+    website: text("website"),
+    status: text("status").default("ACTIVE").notNull(),
+    primaryOwnerId: uuid("primary_owner_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    updatedBy: uuid("updated_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (table) => [index("idx_accounts_status_updated").on(table.status, table.updatedAt)],
+);
+
+export const accountContacts = pgTable(
+  "account_contacts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "restrict" }),
+    fullName: text("full_name").notNull(),
+    email: text("email"),
+    phoneE164: text("phone_e164"),
+    title: text("title"),
+    isPrimary: boolean("is_primary").default(false).notNull(),
+    isActive: boolean("is_active").default(true).notNull(),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("idx_account_contacts_account").on(table.accountId)],
+);
+
+/**
+ * Authoritative account scoping for ACCOUNT_TEAM users.
+ * Commercial terms require explicit per-account boolean flags (default false).
+ */
+export const accountTeamMemberships = pgTable(
+  "account_team_memberships",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "restrict" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    membershipRole: text("membership_role").default("ACCOUNT_MANAGER").notNull(),
+    canViewCommercial: boolean("can_view_commercial").default(false).notNull(),
+    canEditCommercial: boolean("can_edit_commercial").default(false).notNull(),
+    assignedBy: uuid("assigned_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    assignedAt: timestamp("assigned_at", { withTimezone: true }).defaultNow().notNull(),
+    endedBy: uuid("ended_by").references(() => users.id, { onDelete: "set null" }),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("idx_account_team_memberships_user").on(table.userId),
+    index("idx_account_team_memberships_account").on(table.accountId),
+  ],
+);
+
+/**
+ * Separated sensitive commercial terms table (prevents accidental column leakage).
+ */
+export const accountCommercialTerms = pgTable(
+  "account_commercial_terms",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "restrict" }),
+    currency: char("currency", { length: 3 }).notNull(),
+    defaultBillRateMin: numeric("default_bill_rate_min", { precision: 12, scale: 2 }),
+    defaultBillRateMax: numeric("default_bill_rate_max", { precision: 12, scale: 2 }),
+    paymentTermsDays: integer("payment_terms_days"),
+    markupPercent: numeric("markup_percent", { precision: 5, scale: 2 }),
+    contractReference: text("contract_reference"),
+    effectiveFrom: date("effective_from").notNull(),
+    effectiveTo: date("effective_to"),
+    notes: text("notes"),
+    isActive: boolean("is_active").default(true).notNull(),
+    updatedBy: uuid("updated_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_account_commercial_terms_account").on(
+      table.accountId,
+      table.isActive,
+      table.effectiveFrom,
+    ),
+  ],
+);
+
+export const jobs = pgTable(
+  "jobs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    jobCode: text("job_code").notNull().unique(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "restrict" }),
+    hiringContactId: uuid("hiring_contact_id").references(() => accountContacts.id, {
+      onDelete: "set null",
+    }),
+    title: text("title").notNull(),
+    description: text("description").notNull(),
+    locationCity: text("location_city"),
+    locationCountry: text("location_country"),
+    workMode: text("work_mode").default("HYBRID").notNull(),
+    employmentType: text("employment_type").default("FULL_TIME").notNull(),
+    openingsCount: integer("openings_count").default(1).notNull(),
+    minExperienceYears: numeric("min_experience_years", { precision: 4, scale: 1 }),
+    maxExperienceYears: numeric("max_experience_years", { precision: 4, scale: 1 }),
+    billRateMin: numeric("bill_rate_min", { precision: 12, scale: 2 }),
+    billRateMax: numeric("bill_rate_max", { precision: 12, scale: 2 }),
+    rateCurrency: char("rate_currency", { length: 3 }),
+    priority: text("priority").default("MEDIUM").notNull(),
+    status: text("status").default("OPEN").notNull(),
+    targetStartDate: date("target_start_date"),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    updatedBy: uuid("updated_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("idx_jobs_account_status").on(table.accountId, table.status),
+    index("idx_jobs_status_updated").on(table.status, table.updatedAt),
+  ],
+);
+
+export const jobSkills = pgTable(
+  "job_skills",
+  {
+    jobId: uuid("job_id")
+      .notNull()
+      .references(() => jobs.id, { onDelete: "cascade" }),
+    skillId: uuid("skill_id")
+      .notNull()
+      .references(() => skills.id, { onDelete: "restrict" }),
+    isRequired: boolean("is_required").default(true).notNull(),
+    minYears: numeric("min_years", { precision: 4, scale: 1 }),
+    priorityWeight: smallint("priority_weight").default(1).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.jobId, table.skillId] })],
+);
+
+export const jobAssignments = pgTable(
+  "job_assignments",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    jobId: uuid("job_id")
+      .notNull()
+      .references(() => jobs.id, { onDelete: "restrict" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    assignmentRole: text("assignment_role").default("PRIMARY").notNull(),
+    assignedBy: uuid("assigned_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    assignedAt: timestamp("assigned_at", { withTimezone: true }).defaultNow().notNull(),
+    unassignedBy: uuid("unassigned_by").references(() => users.id, { onDelete: "set null" }),
+    unassignedAt: timestamp("unassigned_at", { withTimezone: true }),
+    reason: text("reason"),
+  },
+  (table) => [
+    index("idx_job_assignments_user").on(table.userId, table.unassignedAt),
+    index("idx_job_assignments_job").on(table.jobId),
+  ],
+);
+
+export const pipelineStages = pgTable("pipeline_stages", {
+  id: smallserial("id").primaryKey(),
+  code: text("code").notNull().unique(),
+  displayName: text("display_name").notNull(),
+  sortOrder: smallint("sort_order").notNull(),
+  isTerminal: boolean("is_terminal").default(false).notNull(),
+  isActiveSubmission: boolean("is_active_submission").default(true).notNull(),
+});
+
+export const submissions = pgTable(
+  "submissions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    jobId: uuid("job_id")
+      .notNull()
+      .references(() => jobs.id, { onDelete: "restrict" }),
+    candidateId: uuid("candidate_id")
+      .notNull()
+      .references(() => candidates.id, { onDelete: "restrict" }),
+    resumeVersionId: uuid("resume_version_id")
+      .notNull()
+      .references(() => resumeVersions.id, { onDelete: "restrict" }),
+    submittedBy: uuid("submitted_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    stageCode: text("stage_code")
+      .notNull()
+      .references(() => pipelineStages.code, { onDelete: "restrict" }),
+    submissionNotes: text("submission_notes"),
+    clientFeedback: text("client_feedback"),
+    rejectionReason: text("rejection_reason"),
+    isActive: boolean("is_active").default(true).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("idx_submissions_job_stage").on(table.jobId, table.stageCode, table.updatedAt),
+    index("idx_submissions_candidate").on(table.candidateId, table.createdAt),
+    index("idx_submissions_submitted_by").on(table.submittedBy, table.createdAt),
+  ],
+);
+
+/**
+ * Append-only stage & submission history.
+ * In Cloud SQL, `talenthub_app` receives INSERT + SELECT only (no UPDATE/DELETE).
+ */
+export const pipelineEvents = pgTable(
+  "pipeline_events",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    submissionId: uuid("submission_id")
+      .notNull()
+      .references(() => submissions.id, { onDelete: "restrict" }),
+    fromStageCode: text("from_stage_code").references(() => pipelineStages.code, {
+      onDelete: "restrict",
+    }),
+    toStageCode: text("to_stage_code")
+      .notNull()
+      .references(() => pipelineStages.code, { onDelete: "restrict" }),
+    actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
+    reason: text("reason"),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>().default({}).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("idx_pipeline_events_submission").on(table.submissionId, table.createdAt)],
+);
+
+export const interviews = pgTable(
+  "interviews",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    submissionId: uuid("submission_id")
+      .notNull()
+      .references(() => submissions.id, { onDelete: "restrict" }),
+    roundNumber: integer("round_number").notNull(),
+    interviewType: text("interview_type").notNull(),
+    scheduledAt: timestamp("scheduled_at", { withTimezone: true }).notNull(),
+    durationMinutes: integer("duration_minutes").notNull(),
+    interviewerInfo: jsonb("interviewer_info")
+      .$type<Array<Record<string, unknown>>>()
+      .default([])
+      .notNull(),
+    locationOrMeetingUrl: text("location_or_meeting_url"),
+    calendarEventRef: text("calendar_event_ref"),
+    outcome: text("outcome").default("PENDING").notNull(),
+    feedback: text("feedback"),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    updatedBy: uuid("updated_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("idx_interviews_submission").on(table.submissionId, table.scheduledAt)],
 );

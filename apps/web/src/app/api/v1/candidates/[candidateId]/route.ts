@@ -3,11 +3,13 @@ import { z } from "zod";
 import { requireAuthenticatedActor } from "@/lib/auth/require-actor";
 import { createDrizzleAuditLogWriter } from "@/lib/auth/user-repository";
 import { getOrCreateRequestId, toErrorEnvelope, ValidationError } from "@/lib/errors";
+import { logServerError } from "@/lib/logger";
 import {
   createCandidatesService,
   createDrizzleCandidatesRepository,
   updateCandidateSchema,
 } from "@/modules/candidates";
+import { createDrizzlePipelineRepository } from "@/modules/pipeline";
 
 export const dynamic = "force-dynamic";
 
@@ -28,13 +30,18 @@ export async function GET(request: Request, context: { params: Promise<{ candida
     const id = candidateIdSchema.safeParse(candidateId);
     if (!id.success) throw new ValidationError("Invalid candidateId parameter.");
 
-    const candidate = await buildService().getCandidate(actor, id.data);
+    const submittedToAccountIds =
+      await createDrizzlePipelineRepository().getSubmittedAccountIdsForCandidate(id.data);
+    const candidate = await buildService().getCandidate(actor, id.data, submittedToAccountIds);
     return NextResponse.json(
       { data: candidate, meta: { requestId } },
       { headers: { "X-Request-Id": requestId } },
     );
   } catch (err) {
     const { status, body } = toErrorEnvelope(err, requestId);
+    if (status >= 500) {
+      logServerError("Candidate GET failed", requestId, err);
+    }
     return NextResponse.json(body, { status, headers: { "X-Request-Id": requestId } });
   }
 }

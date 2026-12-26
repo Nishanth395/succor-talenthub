@@ -62,10 +62,24 @@ describe("Centralized RBAC authorization matrix", () => {
   });
 
   it("scopes Account Team strictly to managed accounts and submitted candidates only", () => {
-    const accountOwner = makeActor({
+    const accountOwnerNoComm = makeActor({
       roles: ["ACCOUNT_TEAM"],
       managedAccountIds: ["acc-managed"],
     });
+    const accountOwner = makeActor({
+      roles: ["ACCOUNT_TEAM"],
+      managedAccountIds: ["acc-managed"],
+      commercialReadAccountIds: ["acc-managed"],
+      commercialWriteAccountIds: ["acc-managed"],
+    });
+
+    // Commercial access fails closed without explicit per-account flags
+    expect(authorize(accountOwnerNoComm, "commercial:read", { accountId: "acc-managed" })).toBe(
+      false,
+    );
+    expect(authorize(accountOwnerNoComm, "commercial:write", { accountId: "acc-managed" })).toBe(
+      false,
+    );
 
     // Denied unrestricted candidate DB (no submittedToAccountIds)
     expect(authorize(accountOwner, "candidates:read")).toBe(false);
@@ -125,7 +139,11 @@ describe("Centralized RBAC authorization matrix", () => {
     expect(recruiterView).toEqual({ id: "job-1", title: "Senior Cloud Engineer" });
 
     const accountView = redactCommercialFields(
-      makeActor({ roles: ["ACCOUNT_TEAM"], managedAccountIds: ["acc-1"] }),
+      makeActor({
+        roles: ["ACCOUNT_TEAM"],
+        managedAccountIds: ["acc-1"],
+        commercialReadAccountIds: ["acc-1"],
+      }),
       job,
       "acc-1",
     );

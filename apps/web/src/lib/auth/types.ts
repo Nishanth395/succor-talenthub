@@ -28,6 +28,8 @@ export interface InternalUserRecord {
   deletedAt: Date | null;
   roles: RoleCode[];
   managedAccountIds: string[];
+  commercialReadAccountIds?: string[];
+  commercialWriteAccountIds?: string[];
 }
 
 /**
@@ -40,6 +42,8 @@ export interface AuthenticatedActor {
   fullName: string;
   roles: RoleCode[];
   managedAccountIds: string[];
+  commercialReadAccountIds?: string[];
+  commercialWriteAccountIds?: string[];
 }
 
 /**

@@ -6,6 +6,7 @@ import { getServerEnv } from "@/lib/env";
 import { getOrCreateRequestId, toErrorEnvelope, ValidationError } from "@/lib/errors";
 import { logServerError } from "@/lib/logger";
 import { getGcsStorageClient, resolvePrivateResumesBucket } from "@/lib/storage/gcs";
+import { createDrizzlePipelineRepository } from "@/modules/pipeline";
 import { createDrizzleResumesRepository, createResumesService } from "@/modules/resumes";
 
 export const dynamic = "force-dynamic";
@@ -23,16 +24,24 @@ export async function POST(
     const id = resumeVersionIdSchema.safeParse(resumeVersionId);
     if (!id.success) throw new ValidationError("Invalid resumeVersionId parameter.");
 
+    const resumesRepo = createDrizzleResumesRepository();
+    const existingResume = await resumesRepo.findById(id.data);
+    const submittedToAccountIds = existingResume?.candidateId
+      ? await createDrizzlePipelineRepository().getSubmittedAccountIdsForCandidate(
+          existingResume.candidateId,
+        )
+      : [];
+
     const env = getServerEnv();
     const service = createResumesService({
-      repository: createDrizzleResumesRepository(),
+      repository: resumesRepo,
       storageClient: getGcsStorageClient({ env }),
       auditWriter: createDrizzleAuditLogWriter(),
       bucketName: resolvePrivateResumesBucket(env),
       signedUrlTtlSeconds: env.GCS_SIGNED_URL_TTL_SECONDS,
     });
 
-    const result = await service.getDownloadUrl(actor, id.data, requestId);
+    const result = await service.getDownloadUrl(actor, id.data, requestId, submittedToAccountIds);
     return NextResponse.json(
       { data: result, meta: { requestId } },
       { headers: { "X-Request-Id": requestId } },

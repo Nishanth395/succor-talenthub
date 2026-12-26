@@ -5,6 +5,7 @@ import { createDrizzleAuditLogWriter } from "@/lib/auth/user-repository";
 import { getServerEnv } from "@/lib/env";
 import { getOrCreateRequestId, toErrorEnvelope, ValidationError } from "@/lib/errors";
 import { getGcsStorageClient, resolvePrivateResumesBucket } from "@/lib/storage/gcs";
+import { createDrizzlePipelineRepository } from "@/modules/pipeline";
 import { createDrizzleResumesRepository, createResumesService } from "@/modules/resumes";
 
 export const dynamic = "force-dynamic";
@@ -28,7 +29,9 @@ export async function GET(request: Request, context: { params: Promise<{ candida
       signedUrlTtlSeconds: env.GCS_SIGNED_URL_TTL_SECONDS,
     });
 
-    const versions = await service.listCandidateResumes(actor, id.data);
+    const submittedToAccountIds =
+      await createDrizzlePipelineRepository().getSubmittedAccountIdsForCandidate(id.data);
+    const versions = await service.listCandidateResumes(actor, id.data, submittedToAccountIds);
     return NextResponse.json(
       { data: versions, meta: { requestId } },
       { headers: { "X-Request-Id": requestId } },

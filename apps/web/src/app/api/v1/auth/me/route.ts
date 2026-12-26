@@ -31,6 +31,7 @@ export async function GET(request: Request) {
           fullName: actor.fullName,
           roles: actor.roles,
           permissions: Array.from(getEffectivePermissions(actor.roles)),
+          managedAccountIds: actor.managedAccountIds,
         },
         meta: { requestId },
       },

@@ -14,8 +14,11 @@ export const PERMISSIONS = [
   "jobs:assign",
   "pipeline:read",
   "pipeline:write",
+  "interviews:read",
+  "interviews:write",
   "accounts:read",
   "accounts:write",
+  "accounts:manage_team",
   "commercial:read_summary",
   "commercial:read",
   "commercial:write",
@@ -47,6 +50,8 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleCode, ReadonlySet<Permission>
     "jobs:manage", // Scoped to assigned jobs in authorize()
     "pipeline:read",
     "pipeline:write", // Scoped to assigned jobs in authorize()
+    "interviews:read",
+    "interviews:write", // Scoped to assigned jobs in authorize()
     "accounts:read", // Scoped to job-linked context in callers
     "integrations:manage_self",
   ]),
@@ -62,6 +67,8 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleCode, ReadonlySet<Permission>
     "jobs:assign",
     "pipeline:read",
     "pipeline:write",
+    "interviews:read",
+    "interviews:write",
     "accounts:read",
     "commercial:read_summary",
     "integrations:manage_self",
@@ -82,6 +89,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleCode, ReadonlySet<Permission>
     "jobs:read_active",
     "jobs:manage",
     "pipeline:read",
+    "interviews:read",
     "accounts:read",
     "accounts:write",
     "commercial:read_summary",
@@ -99,6 +107,7 @@ export const PRIVILEGED_PERMISSIONS: ReadonlySet<Permission> = new Set<Permissio
   "roles:assign",
   "admin:system",
   "commercial:write",
+  "accounts:manage_team",
   "jobs:assign",
 ]);
 

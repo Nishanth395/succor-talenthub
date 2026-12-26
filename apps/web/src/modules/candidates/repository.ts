@@ -9,6 +9,7 @@ import {
   resumeEvents,
   resumeVersions,
   skills,
+  submissions,
   users,
 } from "@/lib/db/schema";
 import { ConflictError, NotFoundError } from "@/lib/errors";
@@ -643,6 +644,38 @@ export function createDrizzleCandidatesRepository(): CandidatesRepository {
           if (inserted.length > 0) {
             transferredSkills += 1;
           }
+        }
+
+        const sourceSubmissions = await tx
+          .select({ id: submissions.id, jobId: submissions.jobId, isActive: submissions.isActive })
+          .from(submissions)
+          .where(eq(submissions.candidateId, sourceCandidateId));
+        if (sourceSubmissions.length > 0) {
+          const targetActiveJobs = new Set(
+            (
+              await tx
+                .select({ jobId: submissions.jobId })
+                .from(submissions)
+                .where(
+                  and(
+                    eq(submissions.candidateId, targetCandidateId),
+                    eq(submissions.isActive, true),
+                  ),
+                )
+            ).map((s) => s.jobId),
+          );
+          const conflicting = sourceSubmissions.some(
+            (s) => s.isActive && targetActiveJobs.has(s.jobId),
+          );
+          if (conflicting) {
+            throw new ConflictError(
+              "Cannot merge candidates with active submissions on the same job. Close one submission first.",
+            );
+          }
+          await tx
+            .update(submissions)
+            .set({ candidateId: targetCandidateId, updatedAt: new Date() })
+            .where(eq(submissions.candidateId, sourceCandidateId));
         }
 
         await tx

@@ -87,5 +87,11 @@ export async function authenticateRequest(options: {
     fullName: internalUser.fullName,
     roles: internalUser.roles,
     managedAccountIds: internalUser.managedAccountIds,
+    ...(internalUser.commercialReadAccountIds !== undefined
+      ? { commercialReadAccountIds: internalUser.commercialReadAccountIds }
+      : {}),
+    ...(internalUser.commercialWriteAccountIds !== undefined
+      ? { commercialWriteAccountIds: internalUser.commercialWriteAccountIds }
+      : {}),
   };
 }

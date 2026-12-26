@@ -7,6 +7,28 @@ function hasRole(actor: AuthenticatedActor, role: RoleCode): boolean {
   return actor.roles.includes(role);
 }
 
+function canReadCommercialForAccount(
+  actor: AuthenticatedActor,
+  accountId: string | undefined,
+): boolean {
+  if (!accountId) return false;
+  if (actor.commercialReadAccountIds !== undefined) {
+    return actor.commercialReadAccountIds.includes(accountId);
+  }
+  return false;
+}
+
+function canWriteCommercialForAccount(
+  actor: AuthenticatedActor,
+  accountId: string | undefined,
+): boolean {
+  if (!accountId) return false;
+  if (actor.commercialWriteAccountIds !== undefined) {
+    return actor.commercialWriteAccountIds.includes(accountId);
+  }
+  return false;
+}
+
 function managesAccount(actor: AuthenticatedActor, accountId: string | undefined): boolean {
   if (!accountId) return false;
   return actor.managedAccountIds.includes(accountId);
@@ -80,12 +102,17 @@ export function authorize(
         permission === "resumes:download" ||
         permission === "jobs:read_active" ||
         permission === "pipeline:read" ||
+        permission === "interviews:read" ||
         permission === "accounts:read"
       ) {
         return true;
       }
-      // Recruiters may manage jobs and move pipelines ONLY when assigned to the job.
-      if (permission === "jobs:manage" || permission === "pipeline:write") {
+      // Recruiters may manage jobs, move pipelines, and manage interviews ONLY when assigned.
+      if (
+        permission === "jobs:manage" ||
+        permission === "pipeline:write" ||
+        permission === "interviews:write"
+      ) {
         if (isAssignedToJob(actor, resource.assignedUserIds)) {
           return true;
         }
@@ -107,16 +134,33 @@ export function authorize(
         }
         continue;
       }
-      // Commercial rates, account writes, and managed-account job intake are account-scoped.
+      // Commercial terms require explicit per-account flags (can_view_commercial / can_edit_commercial).
+      if (permission === "commercial:read" || permission === "commercial:read_summary") {
+        if (
+          managesAccount(actor, resource.accountId) &&
+          canReadCommercialForAccount(actor, resource.accountId)
+        ) {
+          return true;
+        }
+        continue;
+      }
+      if (permission === "commercial:write") {
+        if (
+          managesAccount(actor, resource.accountId) &&
+          canWriteCommercialForAccount(actor, resource.accountId)
+        ) {
+          return true;
+        }
+        continue;
+      }
+      // Account writes, managed-account job intake, and pipeline/interview reads are account-scoped.
       if (
-        permission === "commercial:read" ||
-        permission === "commercial:write" ||
-        permission === "commercial:read_summary" ||
         permission === "accounts:read" ||
         permission === "accounts:write" ||
         permission === "jobs:read_active" ||
         permission === "jobs:manage" ||
-        permission === "pipeline:read"
+        permission === "pipeline:read" ||
+        permission === "interviews:read"
       ) {
         if (managesAccount(actor, resource.accountId)) {
           return true;

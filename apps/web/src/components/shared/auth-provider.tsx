@@ -15,6 +15,7 @@ export interface SessionUser {
   fullName: string;
   roles: RoleCode[];
   permissions: string[];
+  managedAccountIds?: string[];
 }
 
 export interface AuthContextValue {
