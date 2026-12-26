@@ -6,6 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.v1.health import health_router, meta_router
+from app.api.v1.processing import processing_router
 from app.core.config import get_settings
 from app.core.errors import (
     ServiceError,
@@ -53,6 +54,7 @@ def create_app() -> FastAPI:
 
     app.include_router(health_router)
     app.include_router(meta_router)
+    app.include_router(processing_router)
 
     return app
 

@@ -10,6 +10,7 @@ def build_llm_provider(settings: Settings) -> LLMProvider:
             model=settings.ai_llm_model,
             location=settings.ai_llm_location,
             allow_document_processing=settings.ai_allow_document_processing,
+            project_id=settings.gcp_project_id,
         )
     raise ServiceError(
         code="UNSUPPORTED_AI_PROVIDER",
@@ -25,6 +26,7 @@ def build_embedding_provider(settings: Settings) -> EmbeddingProvider:
             location=settings.ai_embedding_location,
             dimensions=settings.ai_embedding_dimensions,
             allow_document_processing=settings.ai_allow_document_processing,
+            project_id=settings.gcp_project_id,
         )
     raise ServiceError(
         code="UNSUPPORTED_AI_PROVIDER",

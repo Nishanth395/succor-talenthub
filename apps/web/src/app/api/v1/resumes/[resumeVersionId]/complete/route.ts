@@ -6,6 +6,7 @@ import { getServerEnv } from "@/lib/env";
 import { getOrCreateRequestId, toErrorEnvelope, ValidationError } from "@/lib/errors";
 import { logServerError } from "@/lib/logger";
 import { getGcsStorageClient, resolvePrivateResumesBucket } from "@/lib/storage/gcs";
+import { createDurableResumeParseQueue } from "@/modules/ai";
 import { createDrizzleResumesRepository, createResumesService } from "@/modules/resumes";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +31,7 @@ export async function POST(
       auditWriter: createDrizzleAuditLogWriter(),
       bucketName: resolvePrivateResumesBucket(env),
       signedUrlTtlSeconds: env.GCS_SIGNED_URL_TTL_SECONDS,
+      parseQueue: createDurableResumeParseQueue({ allowDocumentProcessing: false }),
     });
 
     const result = await service.completeUpload(actor, id.data, requestId);

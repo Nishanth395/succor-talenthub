@@ -532,3 +532,50 @@ export const interviews = pgTable(
   },
   (table) => [index("idx_interviews_submission").on(table.submissionId, table.scheduledAt)],
 );
+
+/**
+ * Phase 6: AI Resume Parse Reviews & Durable Processing Job Ledger.
+ * Note: `candidate_embeddings` and `job_embeddings` carry pgvector `vector(768)`
+ * columns managed via reviewed SQL migration 0004 and parameterized raw SQL.
+ */
+export const resumeParseReviews = pgTable(
+  "resume_parse_reviews",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    resumeVersionId: uuid("resume_version_id")
+      .notNull()
+      .unique()
+      .references(() => resumeVersions.id, { onDelete: "cascade" }),
+    candidateId: uuid("candidate_id").references(() => candidates.id, { onDelete: "set null" }),
+    reviewStatus: text("review_status").default("PENDING_REVIEW").notNull(),
+    suggestedProfile: jsonb("suggested_profile").$type<Record<string, unknown>>().notNull(),
+    modelProvider: text("model_provider").notNull(),
+    modelName: text("model_name").notNull(),
+    appliedFields: jsonb("applied_fields").$type<string[]>().default([]).notNull(),
+    reviewerNotes: text("reviewer_notes"),
+    reviewedBy: uuid("reviewed_by").references(() => users.id, { onDelete: "set null" }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("idx_resume_parse_reviews_status").on(table.reviewStatus, table.createdAt)],
+);
+
+export const aiProcessingJobs = pgTable(
+  "ai_processing_jobs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    resumeVersionId: uuid("resume_version_id").references(() => resumeVersions.id, {
+      onDelete: "cascade",
+    }),
+    jobId: uuid("job_id").references(() => jobs.id, { onDelete: "cascade" }),
+    jobType: text("job_type").notNull(),
+    status: text("status").default("QUEUED").notNull(),
+    cloudTaskName: text("cloud_task_name"),
+    idempotencyKey: text("idempotency_key").notNull().unique(),
+    attempts: integer("attempts").default(0).notNull(),
+    lastError: text("last_error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("idx_ai_processing_jobs_status").on(table.status, table.createdAt)],
+);
