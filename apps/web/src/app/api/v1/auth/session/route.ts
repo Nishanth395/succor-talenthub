@@ -86,8 +86,12 @@ export async function POST(request: Request) {
       },
     );
   } catch (err) {
-    logger.warn("Session creation rejected", { requestId });
     const { status, body } = toErrorEnvelope(err, requestId);
+    logger.warn("Session creation rejected", {
+      requestId,
+      errorCode: body.error.code,
+      status,
+    });
     return NextResponse.json(body, {
       status,
       headers: { "X-Request-Id": requestId },

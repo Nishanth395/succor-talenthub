@@ -102,7 +102,7 @@ export async function getActiveIdToken(
 export async function syncSessionWithServer(
   auth: FirebaseAuthClient,
   fetchFn: typeof fetch = fetch,
-): Promise<{ authenticated: boolean; expired: boolean }> {
+): Promise<{ authenticated: boolean; expired: boolean; errorMessage?: string }> {
   const idToken = await getActiveIdToken(auth, true);
   if (!idToken) {
     return { authenticated: false, expired: true };
@@ -120,7 +120,17 @@ export async function syncSessionWithServer(
   if (response.status === 401) {
     return { authenticated: false, expired: true };
   }
-  return { authenticated: response.ok, expired: false };
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as {
+      error?: { message?: string };
+    } | null;
+    return {
+      authenticated: false,
+      expired: false,
+      ...(body?.error?.message ? { errorMessage: body.error.message } : {}),
+    };
+  }
+  return { authenticated: true, expired: false };
 }
 
 export async function signOutClientSession(

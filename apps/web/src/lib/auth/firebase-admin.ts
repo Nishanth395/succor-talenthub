@@ -125,11 +125,22 @@ export function createFirebaseTokenVerifier(options?: {
           typeof err === "object" && err !== null && "code" in err
             ? String((err as { code?: unknown }).code)
             : "";
+        const errorMsg = err instanceof Error ? err.message : "";
         if (errorCode === "auth/id-token-expired") {
           throw new UnauthorizedError("Session token has expired.");
         }
         if (errorCode === "auth/id-token-revoked" || errorCode === "auth/user-disabled") {
           throw new UnauthorizedError("Session has been revoked.");
+        }
+        if (
+          errorCode === "app/invalid-credential" ||
+          /default credentials|unable to detect a project id|credential/i.test(errorMsg)
+        ) {
+          throw new AppError(
+            "FIREBASE_ADMIN_CREDENTIALS_MISSING",
+            "Server credentials are missing. Run `gcloud auth application-default login` locally (or attach a service account on Cloud Run).",
+            500,
+          );
         }
         throw new UnauthorizedError("Invalid authentication token.");
       }

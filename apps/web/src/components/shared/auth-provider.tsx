@@ -71,7 +71,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           await auth.signOut();
           const msg = sync.expired
             ? "Session expired. Please sign in again."
-            : "Your account is not authorized to access Succor TalentHub.";
+            : (sync.errorMessage ?? "Your account is not authorized to access Succor TalentHub.");
           setError(msg);
           return { ok: false, error: msg };
         }
