@@ -129,6 +129,15 @@ export function authorize(
       if (permission === "timesheets:reports") {
         return true;
       }
+      if (permission === "job_alerts:read") {
+        if (!resource.assignedUserIds || isAssignedToJob(actor, resource.assignedUserIds)) {
+          return true;
+        }
+        continue;
+      }
+      if (permission === "intake:read") {
+        return true;
+      }
       continue;
     }
 
@@ -183,6 +192,12 @@ export function authorize(
         return true;
       }
       if (permission === "billing:read_scoped") {
+        if (!resource.accountId || managesAccount(actor, resource.accountId)) {
+          return true;
+        }
+        continue;
+      }
+      if (permission === "intake:read" || permission === "intake:submit") {
         if (!resource.accountId || managesAccount(actor, resource.accountId)) {
           return true;
         }

@@ -1,6 +1,7 @@
 import { Database, Layers, Shield, Sparkles } from "lucide-react";
 import { AppShell } from "@/components/shared/app-shell";
 import { EmptyState } from "@/components/shared/empty-state";
+import { JobAlertsSummaryWidget } from "@/components/job-alerts/job-alerts-summary-widget";
 import { TimesheetSummaryWidget } from "@/components/timesheets/timesheet-summary-widget";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -74,6 +75,8 @@ export default function HomePage() {
             );
           })}
         </section>
+
+        <JobAlertsSummaryWidget />
 
         <TimesheetSummaryWidget />
 

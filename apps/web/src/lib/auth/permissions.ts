@@ -29,6 +29,11 @@ export const PERMISSIONS = [
   "finance:approve",
   "finance:admin",
   "billing:read_scoped",
+  "job_alerts:read",
+  "job_alerts:manage",
+  "intake:read",
+  "intake:submit",
+  "intake:review",
   "timesheets:read",
   "timesheets:write",
   "timesheets:review_recruiter",
@@ -65,6 +70,8 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleCode, ReadonlySet<Permission>
     "interviews:read",
     "interviews:write", // Scoped to assigned jobs in authorize()
     "accounts:read", // Scoped to job-linked context in callers
+    "job_alerts:read", // Scoped strictly to assigned jobs in service/authorize()
+    "intake:read", // View-only — no approval
     "timesheets:read", // Scoped to assigned jobs/candidates in authorize()
     "timesheets:write", // Scoped to assigned jobs/candidates in authorize()
     "timesheets:review_recruiter", // Scoped to assigned jobs/candidates in authorize()
@@ -88,6 +95,11 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleCode, ReadonlySet<Permission>
     "interviews:write",
     "accounts:read",
     "commercial:read_summary",
+    "job_alerts:read",
+    "job_alerts:manage",
+    "intake:read",
+    "intake:submit",
+    "intake:review",
     "timesheets:read",
     "timesheets:write",
     "timesheets:review_manager",
@@ -125,6 +137,8 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleCode, ReadonlySet<Permission>
     "commercial:read",
     "commercial:write",
     "billing:read_scoped",
+    "intake:read", // Strictly managed accounts only in authorize()
+    "intake:submit", // Strictly managed accounts only in authorize()
     "timesheets:read", // Strictly scoped to managed accounts in authorize()
     "timesheets:reports", // Strictly scoped to managed accounts in callers
     "integrations:manage_self",

@@ -7,21 +7,32 @@ import { logServerError } from "@/lib/logger";
 import {
   createAutomationScheduleSchema,
   createAutomationsService,
-  createDefaultDiagnosticRegistry,
   createDrizzleAutomationsRepository,
 } from "@/modules/automations";
+import { createRuntimeAutomationRegistry } from "@/modules/automations/runtime-registry";
+import {
+  createDrizzleNotificationsRepository,
+  createEmailTransport,
+} from "@/modules/notifications";
 
 export const dynamic = "force-dynamic";
 
 function buildService() {
   const env = getServerEnv();
+  const auditWriter = createDrizzleAuditLogWriter();
+  const notificationsDeps = {
+    repository: createDrizzleNotificationsRepository(),
+    auditWriter,
+    emailTransport: createEmailTransport(env.EMAIL_DELIVERY_MODE),
+  };
   return {
     env,
     service: createAutomationsService({
       repository: createDrizzleAutomationsRepository(),
-      registry: createDefaultDiagnosticRegistry(),
-      auditWriter: createDrizzleAuditLogWriter(),
+      registry: createRuntimeAutomationRegistry({ auditWriter, notificationsDeps }),
+      auditWriter,
       executionMode: env.AUTOMATION_EXECUTION_MODE,
+      notificationsDeps,
     }),
   };
 }

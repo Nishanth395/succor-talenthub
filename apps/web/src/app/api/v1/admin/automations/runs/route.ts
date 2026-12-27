@@ -7,10 +7,10 @@ import { getOrCreateRequestId, toErrorEnvelope, ValidationError } from "@/lib/er
 import { logServerError } from "@/lib/logger";
 import {
   createAutomationsService,
-  createDefaultDiagnosticRegistry,
   createDrizzleAutomationsRepository,
   triggerAutomationRunSchema,
 } from "@/modules/automations";
+import { createRuntimeAutomationRegistry } from "@/modules/automations/runtime-registry";
 import {
   createDrizzleNotificationsRepository,
   createEmailTransport,
@@ -21,18 +21,19 @@ export const dynamic = "force-dynamic";
 function buildService() {
   const env = getServerEnv();
   const auditWriter = createDrizzleAuditLogWriter();
+  const notificationsDeps = {
+    repository: createDrizzleNotificationsRepository(),
+    auditWriter,
+    emailTransport: createEmailTransport(env.EMAIL_DELIVERY_MODE),
+  };
   return {
     env,
     service: createAutomationsService({
       repository: createDrizzleAutomationsRepository(),
-      registry: createDefaultDiagnosticRegistry(),
+      registry: createRuntimeAutomationRegistry({ auditWriter, notificationsDeps }),
       auditWriter,
       executionMode: env.AUTOMATION_EXECUTION_MODE,
-      notificationsDeps: {
-        repository: createDrizzleNotificationsRepository(),
-        auditWriter,
-        emailTransport: createEmailTransport(env.EMAIL_DELIVERY_MODE),
-      },
+      notificationsDeps,
     }),
   };
 }

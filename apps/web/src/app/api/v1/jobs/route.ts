@@ -3,6 +3,7 @@ import { requireAuthenticatedActor } from "@/lib/auth/require-actor";
 import { createDrizzleAuditLogWriter } from "@/lib/auth/user-repository";
 import { getOrCreateRequestId, toErrorEnvelope, ValidationError } from "@/lib/errors";
 import { logServerError } from "@/lib/logger";
+import { buildJobAlertsService } from "@/modules/job-alerts/http";
 import {
   createDrizzleJobsRepository,
   createJobSchema,
@@ -16,6 +17,13 @@ function buildService() {
   return createJobsService({
     repository: createDrizzleJobsRepository(),
     auditWriter: createDrizzleAuditLogWriter(),
+    onRequirementActivatedOrUpdated: async ({ jobId, actorId, requestId }) => {
+      await buildJobAlertsService().evaluateJobAlerts({
+        jobId,
+        actorId,
+        requestId,
+      });
+    },
   });
 }
 

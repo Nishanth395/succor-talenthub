@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BellRing,
   Briefcase,
   Building2,
   ClipboardList,
@@ -38,6 +39,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Overview", href: "/", icon: LayoutDashboard, phase: "Phase 1" },
   { label: "Candidates", href: "/candidates", icon: Users, phase: "Phase 4" },
   { label: "Search", href: "/search", icon: Search, phase: "Phase 6" },
+  { label: "Job Alerts", href: "/job-alerts", icon: BellRing, phase: "Phase D6" },
   { label: "Jobs", href: "/jobs", icon: Briefcase, phase: "Phase 5" },
   { label: "Accounts", href: "/accounts", icon: Building2, phase: "Phase 5" },
   { label: "HR & Onboarding", href: "/hr", icon: UserCheck, phase: "Phase 7" },

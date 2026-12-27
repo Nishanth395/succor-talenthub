@@ -1303,3 +1303,129 @@ export const vendorPaymentEvents = pgTable(
     index("idx_vendor_payment_events_type_created").on(table.eventType, table.createdAt),
   ],
 );
+
+/**
+ * Phase D6: Intelligent Job Alerts & Human-Reviewed Requirement Intake.
+ */
+export const jobRequirementVersions = pgTable(
+  "job_requirement_versions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    jobId: uuid("job_id")
+      .notNull()
+      .references(() => jobs.id, { onDelete: "restrict" }),
+    versionNumber: integer("version_number").notNull(),
+    requirementFingerprint: text("requirement_fingerprint").notNull(),
+    snapshot: jsonb("snapshot").$type<Record<string, unknown>>().notNull(),
+    changeSummary: text("change_summary"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("idx_job_req_versions_job_fp").on(table.jobId, table.requirementFingerprint)],
+);
+
+export const jobRequirementEvaluations = pgTable(
+  "job_requirement_evaluations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    jobId: uuid("job_id")
+      .notNull()
+      .references(() => jobs.id, { onDelete: "restrict" }),
+    requirementVersionId: uuid("requirement_version_id")
+      .notNull()
+      .unique()
+      .references(() => jobRequirementVersions.id, { onDelete: "restrict" }),
+    status: text("status").default("COMPLETED").notNull(),
+    alertsCreated: integer("alerts_created").default(0).notNull(),
+    unassignedEscalations: integer("unassigned_escalations").default(0).notNull(),
+    automationRunId: uuid("automation_run_id").references(() => automationRuns.id, {
+      onDelete: "set null",
+    }),
+    evaluatedAt: timestamp("evaluated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("idx_job_req_evals_job_evaluated").on(table.jobId, table.evaluatedAt)],
+);
+
+export const jobRequirementAlerts = pgTable(
+  "job_requirement_alerts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    jobId: uuid("job_id")
+      .notNull()
+      .references(() => jobs.id, { onDelete: "restrict" }),
+    requirementVersionId: uuid("requirement_version_id")
+      .notNull()
+      .references(() => jobRequirementVersions.id, { onDelete: "restrict" }),
+    candidateId: uuid("candidate_id")
+      .notNull()
+      .references(() => candidates.id, { onDelete: "restrict" }),
+    recipientUserId: uuid("recipient_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    overallScore: numeric("overall_score", { precision: 5, scale: 2 }).notNull(),
+    evaluabilityCoverage: numeric("evaluability_coverage", { precision: 5, scale: 2 }).notNull(),
+    confidenceLevel: text("confidence_level").notNull(),
+    matchedSkills: text("matched_skills").array().default([]).notNull(),
+    missingSkills: text("missing_skills").array().default([]).notNull(),
+    explanationSummary: text("explanation_summary").notNull(),
+    status: text("status").default("SENT_IN_APP").notNull(),
+    dismissReason: text("dismiss_reason"),
+    reviewedBy: uuid("reviewed_by").references(() => users.id, { onDelete: "set null" }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    notificationId: uuid("notification_id").references(() => notifications.id, {
+      onDelete: "set null",
+    }),
+    automationRunId: uuid("automation_run_id").references(() => automationRuns.id, {
+      onDelete: "set null",
+    }),
+    idempotencyKey: text("idempotency_key").notNull().unique(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_job_req_alerts_recipient_status").on(
+      table.recipientUserId,
+      table.status,
+      table.createdAt,
+    ),
+    index("idx_job_req_alerts_job_version").on(table.jobId, table.requirementVersionId),
+  ],
+);
+
+export const jobRequirementIntakes = pgTable(
+  "job_requirement_intakes",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    sourceType: text("source_type").notNull(),
+    sourceMessageId: text("source_message_id").unique(),
+    senderEmail: text("sender_email"),
+    accountId: uuid("account_id").references(() => accounts.id, { onDelete: "restrict" }),
+    rawText: text("raw_text").notNull(),
+    extractedTitle: text("extracted_title").notNull(),
+    extractedSkills: text("extracted_skills").array().default([]).notNull(),
+    extractedLocation: text("extracted_location"),
+    extractedMinExp: numeric("extracted_min_exp", { precision: 4, scale: 1 }),
+    extractedMaxExp: numeric("extracted_max_exp", { precision: 4, scale: 1 }),
+    extractedWorkMode: text("extracted_work_mode"),
+    extractedEmploymentType: text("extracted_employment_type"),
+    intakeFingerprint: text("intake_fingerprint").notNull(),
+    duplicateOfJobId: uuid("duplicate_of_job_id").references(() => jobs.id, {
+      onDelete: "set null",
+    }),
+    status: text("status").default("PENDING_REVIEW").notNull(),
+    reviewNotes: text("review_notes"),
+    submittedBy: uuid("submitted_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    reviewedBy: uuid("reviewed_by").references(() => users.id, { onDelete: "set null" }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    createdJobId: uuid("created_job_id").references(() => jobs.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_job_req_intakes_status_created").on(table.status, table.createdAt),
+    index("idx_job_req_intakes_account_status").on(table.accountId, table.status),
+    index("idx_job_req_intakes_fingerprint").on(table.intakeFingerprint),
+  ],
+);

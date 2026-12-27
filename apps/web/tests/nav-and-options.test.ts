@@ -14,6 +14,7 @@ describe("role-based AppShell navigation visibility", () => {
     expect(hrefs).toContain("/candidates");
     expect(hrefs).toContain("/search");
     expect(hrefs).toContain("/jobs");
+    expect(hrefs).toContain("/job-alerts");
     expect(hrefs).not.toContain("/hr");
     expect(hrefs).not.toContain("/vendors");
     expect(hrefs).not.toContain("/invoices");
@@ -26,6 +27,7 @@ describe("role-based AppShell navigation visibility", () => {
     const hrefs = filterNavItemsForRoles(allItems, ["MANAGER"]).map((i) => i.href);
     expect(hrefs).toContain("/audit-logs");
     expect(hrefs).toContain("/jobs");
+    expect(hrefs).toContain("/job-alerts");
     expect(hrefs).not.toContain("/hr");
     expect(hrefs).not.toContain("/vendors");
     expect(hrefs).not.toContain("/payments");
@@ -46,9 +48,10 @@ describe("role-based AppShell navigation visibility", () => {
     ]);
   });
 
-  it("hides unrestricted Candidates, Search, HR, Audit Logs, and Admin from ACCOUNT_TEAM", () => {
+  it("hides unrestricted Candidates, Search, Job Alerts, HR, Audit Logs, and Admin from ACCOUNT_TEAM", () => {
     const hrefs = filterNavItemsForRoles(allItems, ["ACCOUNT_TEAM"]).map((i) => i.href);
     expect(hrefs).toEqual(["/", "/jobs", "/accounts", "/timesheets", "/integrations"]);
+    expect(hrefs).not.toContain("/job-alerts");
   });
 
   it("shows all navigation links for SUPER_ADMIN", () => {

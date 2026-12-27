@@ -4,6 +4,7 @@ import { assertAuthorized, authorize } from "@/lib/auth/authorize";
 import type { AuditLogWriter } from "@/lib/auth/session";
 import type { AuthenticatedActor } from "@/lib/auth/types";
 import { NotFoundError } from "@/lib/errors";
+import { logServerError } from "@/lib/logger";
 import type { JobAssignmentRecord, JobsRepository, JobSummary } from "@/modules/jobs/repository";
 import type {
   AssignRecruiterInput,
@@ -12,9 +13,16 @@ import type {
   UpdateJobInput,
 } from "@/modules/jobs/schemas";
 
+export interface RequirementLifecycleEvent {
+  jobId: string;
+  actorId: string;
+  requestId: string;
+}
+
 export interface JobsServiceDeps {
   repository: JobsRepository;
   auditWriter: AuditLogWriter;
+  onRequirementActivatedOrUpdated?: (event: RequirementLifecycleEvent) => Promise<void>;
 }
 
 function redactJobRates(actor: AuthenticatedActor, job: JobSummary): JobSummary {
@@ -39,6 +47,16 @@ function isAccountScopedOnly(actor: AuthenticatedActor): boolean {
 }
 
 export function createJobsService(deps: JobsServiceDeps) {
+  async function notifyRequirementLifecycle(event: RequirementLifecycleEvent): Promise<void> {
+    if (!deps.onRequirementActivatedOrUpdated) return;
+    try {
+      await deps.onRequirementActivatedOrUpdated(event);
+    } catch (err) {
+      // Preserve the successful job save; D2 scheduled sweeps will retry missed/failed work.
+      logServerError("Job requirement alert evaluation failed", event.requestId, err);
+    }
+  }
+
   return {
     async listJobs(
       actor: AuthenticatedActor,
@@ -120,6 +138,13 @@ export function createJobsService(deps: JobsServiceDeps) {
           status: created.status,
         },
       });
+      if (created.status === "OPEN") {
+        await notifyRequirementLifecycle({
+          jobId: created.id,
+          actorId: actor.userId,
+          requestId,
+        });
+      }
       return redactJobRates(actor, created);
     },
 
@@ -158,6 +183,13 @@ export function createJobsService(deps: JobsServiceDeps) {
         requestId,
         changes: { updatedFields: Object.keys(sanitizedInput) },
       });
+      if (updated.status === "OPEN") {
+        await notifyRequirementLifecycle({
+          jobId: jobId,
+          actorId: actor.userId,
+          requestId,
+        });
+      }
       return redactJobRates(actor, updated);
     },
 

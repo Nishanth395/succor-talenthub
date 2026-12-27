@@ -5,12 +5,16 @@ import { getOrCreateRequestId, toErrorEnvelope, ValidationError } from "@/lib/er
 import { logServerError } from "@/lib/logger";
 import {
   createAutomationsService,
-  createDefaultDiagnosticRegistry,
   createDrizzleAutomationsRepository,
   internalRunPayloadSchema,
   JOB_KEY_RE,
   verifySchedulerOidcRequest,
 } from "@/modules/automations";
+import { createRuntimeAutomationRegistry } from "@/modules/automations/runtime-registry";
+import {
+  createDrizzleNotificationsRepository,
+  createEmailTransport,
+} from "@/modules/notifications";
 
 export const dynamic = "force-dynamic";
 
@@ -42,11 +46,19 @@ export async function POST(request: Request, context: { params: Promise<{ jobKey
       );
     }
 
+    const auditWriter = createDrizzleAuditLogWriter();
+    const notificationsDeps = {
+      repository: createDrizzleNotificationsRepository(),
+      auditWriter,
+      emailTransport: createEmailTransport(env.EMAIL_DELIVERY_MODE),
+    };
+
     const service = createAutomationsService({
       repository: createDrizzleAutomationsRepository(),
-      registry: createDefaultDiagnosticRegistry(),
-      auditWriter: createDrizzleAuditLogWriter(),
+      registry: createRuntimeAutomationRegistry({ auditWriter, notificationsDeps }),
+      auditWriter,
       executionMode: env.AUTOMATION_EXECUTION_MODE,
+      notificationsDeps,
     });
 
     const idempotencyKey =

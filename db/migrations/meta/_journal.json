@@ -99,6 +99,13 @@
       "when": 1798420000000,
       "tag": "0013_phase_d5_vendors_payments",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798435000000,
+      "tag": "0014_phase_d6_job_alerts",
+      "breakpoints": true
     }
   ]
 }
