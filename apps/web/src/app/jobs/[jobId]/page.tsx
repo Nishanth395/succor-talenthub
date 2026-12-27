@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft, Send, UserPlus } from "lucide-react";
+import { InterviewConfirmationsPanel } from "@/components/interviews/interview-confirmations-panel";
 import { AppShell } from "@/components/shared/app-shell";
 import { useAuth } from "@/components/shared/auth-provider";
 import { PageHeader } from "@/components/shared/page-header";
@@ -518,6 +519,8 @@ export default function JobDetailPage() {
                 )}
               </CardContent>
             </Card>
+
+            <InterviewConfirmationsPanel submissions={submissions} canWrite={canWritePipeline} />
 
             {canViewBenchMatches ? (
               <Card>

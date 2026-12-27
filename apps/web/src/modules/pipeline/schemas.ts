@@ -19,7 +19,15 @@ export const TERMINAL_STAGES: ReadonlySet<PipelineStageCode> = new Set<PipelineS
   "WITHDRAWN",
 ]);
 
-export const INTERVIEW_TYPES = ["PHONE", "VIDEO", "ONSITE", "TECHNICAL", "CLIENT"] as const;
+export const INTERVIEW_TYPES = [
+  "PHONE",
+  "VIDEO",
+  "ONSITE",
+  "TECHNICAL",
+  "CLIENT",
+  "HR",
+  "CLIENT_DEMO",
+] as const;
 export type InterviewType = (typeof INTERVIEW_TYPES)[number];
 
 export const INTERVIEW_OUTCOMES = ["PENDING", "PASS", "FAIL", "NO_SHOW", "CANCELLED"] as const;

@@ -924,3 +924,39 @@ export const automationDeadLetters = pgTable(
     index("idx_automation_dead_letters_job_created").on(table.jobKey, table.createdAt),
   ],
 );
+
+/**
+ * Phase D3: Demo & Interview confirmation workflow with single-use SHA-256 token hashes.
+ * Runtime role receives SELECT, INSERT, UPDATE only (no DELETE) to preserve history.
+ */
+export const interviewConfirmations = pgTable(
+  "interview_confirmations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    interviewId: uuid("interview_id")
+      .notNull()
+      .references(() => interviews.id, { onDelete: "restrict" }),
+    candidateId: uuid("candidate_id")
+      .notNull()
+      .references(() => candidates.id, { onDelete: "restrict" }),
+    recruiterUserId: uuid("recruiter_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    confirmationStatus: text("confirmation_status").default("PENDING").notNull(),
+    confirmationTokenHash: text("confirmation_token_hash").notNull().unique(),
+    tokenExpiresAt: timestamp("token_expires_at", { withTimezone: true }).notNull(),
+    requestedAt: timestamp("requested_at", { withTimezone: true }).defaultNow().notNull(),
+    respondedAt: timestamp("responded_at", { withTimezone: true }),
+    reminderScheduledFor: timestamp("reminder_scheduled_for", { withTimezone: true }),
+    reminderSentAt: timestamp("reminder_sent_at", { withTimezone: true }),
+    responseSource: text("response_source"),
+    declineReason: text("decline_reason"),
+    idempotencyKey: text("idempotency_key").notNull().unique(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_interview_confirmations_interview_created").on(table.interviewId, table.createdAt),
+    index("idx_interview_confirmations_candidate_created").on(table.candidateId, table.createdAt),
+  ],
+);

@@ -2,8 +2,17 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAuthenticatedActor } from "@/lib/auth/require-actor";
 import { createDrizzleAuditLogWriter } from "@/lib/auth/user-repository";
+import { getServerEnv } from "@/lib/env";
 import { getOrCreateRequestId, toErrorEnvelope, ValidationError } from "@/lib/errors";
 import { logServerError } from "@/lib/logger";
+import {
+  createDrizzleInterviewConfirmationsRepository,
+  createInterviewConfirmationsService,
+} from "@/modules/interview-confirmations";
+import {
+  createDrizzleNotificationsRepository,
+  createEmailTransport,
+} from "@/modules/notifications";
 import {
   createDrizzlePipelineRepository,
   createPipelineService,
@@ -34,11 +43,46 @@ export async function PATCH(
       );
     }
 
+    const pipelineRepo = createDrizzlePipelineRepository();
+    const auditWriter = createDrizzleAuditLogWriter();
+    const existing = await pipelineRepo.findInterviewById(id.data);
+
     const service = createPipelineService({
-      repository: createDrizzlePipelineRepository(),
-      auditWriter: createDrizzleAuditLogWriter(),
+      repository: pipelineRepo,
+      auditWriter,
     });
     const updated = await service.updateInterview(actor, id.data, parsed.data, requestId);
+
+    const env = getServerEnv();
+    const confirmationService = createInterviewConfirmationsService({
+      repository: createDrizzleInterviewConfirmationsRepository(),
+      auditWriter,
+      notificationsDeps: {
+        repository: createDrizzleNotificationsRepository(),
+        auditWriter,
+        emailTransport: createEmailTransport(env.EMAIL_DELIVERY_MODE),
+      },
+    });
+
+    if (parsed.data.outcome === "CANCELLED" && existing?.outcome !== "CANCELLED") {
+      await confirmationService.handleInterviewCancelled({
+        interviewId: id.data,
+        actorId: actor.userId,
+        requestId,
+      });
+    } else if (
+      parsed.data.scheduledAt &&
+      existing &&
+      new Date(parsed.data.scheduledAt).getTime() !== existing.scheduledAt.getTime()
+    ) {
+      await confirmationService.handleInterviewRescheduled({
+        interviewId: id.data,
+        newScheduledAt: new Date(parsed.data.scheduledAt),
+        actorId: actor.userId,
+        requestId,
+      });
+    }
+
     return NextResponse.json(
       { data: updated, meta: { requestId } },
       { headers: { "X-Request-Id": requestId } },
