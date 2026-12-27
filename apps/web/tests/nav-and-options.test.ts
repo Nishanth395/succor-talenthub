@@ -15,6 +15,9 @@ describe("role-based AppShell navigation visibility", () => {
     expect(hrefs).toContain("/search");
     expect(hrefs).toContain("/jobs");
     expect(hrefs).not.toContain("/hr");
+    expect(hrefs).not.toContain("/vendors");
+    expect(hrefs).not.toContain("/invoices");
+    expect(hrefs).not.toContain("/payments");
     expect(hrefs).not.toContain("/audit-logs");
     expect(hrefs).not.toContain("/admin/users");
   });
@@ -24,12 +27,23 @@ describe("role-based AppShell navigation visibility", () => {
     expect(hrefs).toContain("/audit-logs");
     expect(hrefs).toContain("/jobs");
     expect(hrefs).not.toContain("/hr");
+    expect(hrefs).not.toContain("/vendors");
+    expect(hrefs).not.toContain("/payments");
     expect(hrefs).not.toContain("/admin/users");
   });
 
-  it("isolates HR to workforce, timesheets, audit logs, and self integrations only", () => {
+  it("isolates HR to workforce, timesheets, finance, audit logs, and self integrations only", () => {
     const hrefs = filterNavItemsForRoles(allItems, ["HR"]).map((i) => i.href);
-    expect(hrefs).toEqual(["/", "/hr", "/timesheets", "/integrations", "/audit-logs"]);
+    expect(hrefs).toEqual([
+      "/",
+      "/hr",
+      "/timesheets",
+      "/vendors",
+      "/invoices",
+      "/payments",
+      "/integrations",
+      "/audit-logs",
+    ]);
   });
 
   it("hides unrestricted Candidates, Search, HR, Audit Logs, and Admin from ACCOUNT_TEAM", () => {

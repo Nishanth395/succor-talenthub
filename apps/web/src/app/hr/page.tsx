@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { SearchableSelect, type SelectOption } from "@/components/shared/searchable-select";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { HrFinanceWidget } from "@/components/finance/hr-finance-widget";
 import { TimesheetSummaryWidget } from "@/components/timesheets/timesheet-summary-widget";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -362,6 +363,7 @@ export default function HrPage() {
               title="HR Timesheet Compliance & Approvals"
               description="Organization-wide pending HR approvals, rejected/revision requests, and weekly compliance."
             />
+            <HrFinanceWidget />
           </>
         )}
       </div>

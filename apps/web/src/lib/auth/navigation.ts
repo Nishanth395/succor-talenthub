@@ -43,6 +43,21 @@ export const NAV_ACCESS_RULES: readonly NavAccessRule[] = [
     allowedRoles: ["RECRUITER", "MANAGER", "HR", "ACCOUNT_TEAM", "SUPER_ADMIN"],
   },
   {
+    label: "Vendors",
+    href: "/vendors",
+    allowedRoles: ["HR", "SUPER_ADMIN"],
+  },
+  {
+    label: "Invoices",
+    href: "/invoices",
+    allowedRoles: ["HR", "SUPER_ADMIN"],
+  },
+  {
+    label: "Payments",
+    href: "/payments",
+    allowedRoles: ["HR", "SUPER_ADMIN"],
+  },
+  {
     label: "Integrations",
     href: "/integrations",
     allowedRoles: ["RECRUITER", "MANAGER", "HR", "ACCOUNT_TEAM", "SUPER_ADMIN"],

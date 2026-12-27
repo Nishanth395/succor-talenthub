@@ -182,6 +182,12 @@ export function authorize(
       if (permission === "timesheets:reports") {
         return true;
       }
+      if (permission === "billing:read_scoped") {
+        if (!resource.accountId || managesAccount(actor, resource.accountId)) {
+          return true;
+        }
+        continue;
+      }
     }
   }
 

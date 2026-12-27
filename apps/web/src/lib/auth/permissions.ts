@@ -24,6 +24,11 @@ export const PERMISSIONS = [
   "commercial:write",
   "hr:read",
   "hr:write",
+  "finance:read",
+  "finance:write",
+  "finance:approve",
+  "finance:admin",
+  "billing:read_scoped",
   "timesheets:read",
   "timesheets:write",
   "timesheets:review_recruiter",
@@ -95,6 +100,9 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleCode, ReadonlySet<Permission>
     // Strictly employee & workforce management data — no candidate DB, jobs, or commercial rates.
     "hr:read",
     "hr:write",
+    "finance:read",
+    "finance:write",
+    "finance:approve",
     "timesheets:read",
     "timesheets:approve_hr",
     "timesheets:reports",
@@ -116,6 +124,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleCode, ReadonlySet<Permission>
     "commercial:read_summary",
     "commercial:read",
     "commercial:write",
+    "billing:read_scoped",
     "timesheets:read", // Strictly scoped to managed accounts in authorize()
     "timesheets:reports", // Strictly scoped to managed accounts in callers
     "integrations:manage_self",

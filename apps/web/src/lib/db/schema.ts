@@ -1075,3 +1075,231 @@ export const timesheetReminderEvents = pgTable(
     index("idx_timesheet_reminders_status_scheduled").on(table.deliveryStatus, table.scheduledAt),
   ],
 );
+
+/**
+ * Phase D5: Vendor & Payment Management (HR & SUPER_ADMIN authorized; zero float arithmetic).
+ */
+export const vendors = pgTable(
+  "vendors",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    vendorCode: text("vendor_code").notNull().unique(),
+    legalName: text("legal_name").notNull(),
+    normalizedName: text("normalized_name").notNull(),
+    vendorType: text("vendor_type").default("STAFFING").notNull(),
+    classification: text("classification"),
+    primaryContactName: text("primary_contact_name"),
+    primaryContactEmail: text("primary_contact_email"),
+    primaryContactPhone: text("primary_contact_phone"),
+    addressLine1: text("address_line1"),
+    city: text("city"),
+    state: text("state"),
+    postalCode: text("postal_code"),
+    country: text("country").default("India"),
+    taxIdValue: text("tax_id_value"),
+    taxIdNormalized: text("tax_id_normalized"),
+    taxIdLast4: text("tax_id_last4"),
+    status: text("status").default("ACTIVE").notNull(),
+    defaultPaymentTermsType: text("default_payment_terms_type").default("NET_30").notNull(),
+    defaultPaymentTermsDays: integer("default_payment_terms_days").default(30).notNull(),
+    defaultDueDateBasis: text("default_due_date_basis").default("INVOICE_DATE").notNull(),
+    defaultCurrency: char("default_currency", { length: 3 }).default("INR").notNull(),
+    agreementStartDate: date("agreement_start_date"),
+    agreementEndDate: date("agreement_end_date"),
+    notes: text("notes"),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>().default({}).notNull(),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    updatedBy: uuid("updated_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (table) => [index("idx_vendors_status_updated").on(table.status, table.updatedAt)],
+);
+
+export const vendorAgreements = pgTable(
+  "vendor_agreements",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    vendorId: uuid("vendor_id")
+      .notNull()
+      .references(() => vendors.id, { onDelete: "restrict" }),
+    agreementReference: text("agreement_reference").notNull(),
+    startDate: date("start_date").notNull(),
+    endDate: date("end_date"),
+    paymentTermsType: text("payment_terms_type").default("NET_30").notNull(),
+    paymentTermsDays: integer("payment_terms_days").default(30).notNull(),
+    dueDateBasis: text("due_date_basis").default("INVOICE_DATE").notNull(),
+    currency: char("currency", { length: 3 }).default("INR").notNull(),
+    status: text("status").default("ACTIVE").notNull(),
+    renewalReminderSentAt: timestamp("renewal_reminder_sent_at", { withTimezone: true }),
+    documentStorageKey: text("document_storage_key"),
+    documentFilename: text("document_filename"),
+    documentSha256: text("document_sha256"),
+    notes: text("notes"),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    updatedBy: uuid("updated_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_vendor_agreements_vendor_status").on(table.vendorId, table.status, table.endDate),
+  ],
+);
+
+export const vendorInvoices = pgTable(
+  "vendor_invoices",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    vendorId: uuid("vendor_id")
+      .notNull()
+      .references(() => vendors.id, { onDelete: "restrict" }),
+    invoiceNumber: text("invoice_number").notNull(),
+    normalizedInvoiceNumber: text("normalized_invoice_number").notNull(),
+    invoiceDate: date("invoice_date").notNull(),
+    receivedDate: date("received_date").notNull(),
+    dueDate: date("due_date").notNull(),
+    subtotalAmount: numeric("subtotal_amount", { precision: 14, scale: 2 }).notNull(),
+    taxAmount: numeric("tax_amount", { precision: 14, scale: 2 }).default("0.00").notNull(),
+    totalAmount: numeric("total_amount", { precision: 14, scale: 2 }).notNull(),
+    currency: char("currency", { length: 3 }).default("INR").notNull(),
+    accountId: uuid("account_id").references(() => accounts.id, { onDelete: "restrict" }),
+    assignmentId: uuid("assignment_id").references(() => submissions.id, { onDelete: "restrict" }),
+    timesheetId: uuid("timesheet_id").references(() => timesheets.id, { onDelete: "restrict" }),
+    documentStorageKey: text("document_storage_key"),
+    documentFilename: text("document_filename"),
+    documentMimeType: text("document_mime_type"),
+    documentSha256: text("document_sha256"),
+    approvalStatus: text("approval_status").default("PENDING").notNull(),
+    paymentStatus: text("payment_status").default("UNPAID").notNull(),
+    comments: text("comments"),
+    approvedBy: uuid("approved_by").references(() => users.id, { onDelete: "set null" }),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    updatedBy: uuid("updated_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_vendor_invoices_vendor_due").on(table.vendorId, table.dueDate),
+    index("idx_vendor_invoices_approval_status").on(table.approvalStatus, table.paymentStatus),
+  ],
+);
+
+export const vendorPayments = pgTable(
+  "vendor_payments",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    paymentReference: text("payment_reference").notNull().unique(),
+    idempotencyKey: text("idempotency_key").notNull().unique(),
+    vendorId: uuid("vendor_id")
+      .notNull()
+      .references(() => vendors.id, { onDelete: "restrict" }),
+    candidateId: uuid("candidate_id").references(() => candidates.id, { onDelete: "restrict" }),
+    accountId: uuid("account_id").references(() => accounts.id, { onDelete: "restrict" }),
+    jobId: uuid("job_id").references(() => jobs.id, { onDelete: "restrict" }),
+    assignmentId: uuid("assignment_id").references(() => submissions.id, { onDelete: "restrict" }),
+    invoiceId: uuid("invoice_id").references(() => vendorInvoices.id, { onDelete: "restrict" }),
+    agreementId: uuid("agreement_id").references(() => vendorAgreements.id, {
+      onDelete: "restrict",
+    }),
+    timesheetId: uuid("timesheet_id").references(() => timesheets.id, { onDelete: "restrict" }),
+    description: text("description").notNull(),
+    servicePeriodStart: date("service_period_start"),
+    servicePeriodEnd: date("service_period_end"),
+    subtotalAmount: numeric("subtotal_amount", { precision: 14, scale: 2 }).notNull(),
+    taxAmount: numeric("tax_amount", { precision: 14, scale: 2 }).default("0.00").notNull(),
+    totalAmount: numeric("total_amount", { precision: 14, scale: 2 }).notNull(),
+    amountPaid: numeric("amount_paid", { precision: 14, scale: 2 }).default("0.00").notNull(),
+    currency: char("currency", { length: 3 }).default("INR").notNull(),
+    termsSnapshotType: text("terms_snapshot_type").notNull(),
+    termsSnapshotDays: integer("terms_snapshot_days").notNull(),
+    termsSnapshotBasis: text("terms_snapshot_basis").notNull(),
+    dueDate: date("due_date").notNull(),
+    dueDateOverrideReason: text("due_date_override_reason"),
+    dueDateOverriddenBy: uuid("due_date_overridden_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    dueDateOverriddenAt: timestamp("due_date_overridden_at", { withTimezone: true }),
+    status: text("status").default("DRAFT").notNull(),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    notes: text("notes"),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    approvedBy: uuid("approved_by").references(() => users.id, { onDelete: "set null" }),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    updatedBy: uuid("updated_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_vendor_payments_vendor_status").on(table.vendorId, table.status, table.dueDate),
+    index("idx_vendor_payments_due_status").on(table.dueDate, table.status),
+    index("idx_vendor_payments_account_status").on(table.accountId, table.status),
+  ],
+);
+
+export const vendorPaymentTransactions = pgTable(
+  "vendor_payment_transactions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    paymentId: uuid("payment_id")
+      .notNull()
+      .references(() => vendorPayments.id, { onDelete: "restrict" }),
+    amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
+    currency: char("currency", { length: 3 }).default("INR").notNull(),
+    paymentDate: date("payment_date").notNull(),
+    transactionReference: text("transaction_reference").notNull(),
+    notes: text("notes"),
+    idempotencyKey: text("idempotency_key").notNull().unique(),
+    recordedBy: uuid("recorded_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("idx_vendor_payment_tx_payment_date").on(table.paymentId, table.paymentDate)],
+);
+
+export const vendorPaymentEvents = pgTable(
+  "vendor_payment_events",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    paymentId: uuid("payment_id")
+      .notNull()
+      .references(() => vendorPayments.id, { onDelete: "restrict" }),
+    eventType: text("event_type").notNull(),
+    reminderOffsetDays: integer("reminder_offset_days"),
+    recipientType: text("recipient_type"),
+    recipientUserId: uuid("recipient_user_id").references(() => users.id, { onDelete: "set null" }),
+    messageSummary: text("message_summary").notNull(),
+    acknowledgedBy: uuid("acknowledged_by").references(() => users.id, { onDelete: "set null" }),
+    acknowledgedAt: timestamp("acknowledged_at", { withTimezone: true }),
+    resolvedBy: uuid("resolved_by").references(() => users.id, { onDelete: "set null" }),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    idempotencyKey: text("idempotency_key").notNull().unique(),
+    automationRunId: uuid("automation_run_id").references(() => automationRuns.id, {
+      onDelete: "set null",
+    }),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_vendor_payment_events_payment_created").on(table.paymentId, table.createdAt),
+    index("idx_vendor_payment_events_type_created").on(table.eventType, table.createdAt),
+  ],
+);
