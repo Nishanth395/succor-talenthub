@@ -409,9 +409,8 @@ describe("Phase C: migration 0008 & Drizzle journal alignment", () => {
     const journal = JSON.parse(readFileSync(journalPath, "utf8")) as {
       entries: Array<{ idx: number; tag: string }>;
     };
-    const last = journal.entries[journal.entries.length - 1];
-    expect(last?.idx).toBe(8);
-    expect(last?.tag).toBe("0008_phase_c_matching_reviews");
+    const entry = journal.entries.find((e) => e.idx === 8);
+    expect(entry?.tag).toBe("0008_phase_c_matching_reviews");
 
     const sqlText = readFileSync(sqlPath, "utf8");
     expect(sqlText).toContain("candidate_match_reviews");

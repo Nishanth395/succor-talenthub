@@ -65,6 +65,11 @@ export function authorize(
     return false;
   }
 
+  // Personal notification inbox & preferences are strictly self-scoped for EVERY role (including SUPER_ADMIN).
+  if (permission === "notifications:self") {
+    return !resource.ownerUserId || resource.ownerUserId === actor.userId;
+  }
+
   // Super Admin holds system-wide permissions.
   if (hasRole(actor, "SUPER_ADMIN")) {
     return true;

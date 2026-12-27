@@ -25,6 +25,7 @@ export const PERMISSIONS = [
   "hr:read",
   "hr:write",
   "integrations:manage_self",
+  "notifications:self",
   "audit:read_team",
   "audit:read_hr",
   "audit:read_all",
@@ -54,6 +55,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleCode, ReadonlySet<Permission>
     "interviews:write", // Scoped to assigned jobs in authorize()
     "accounts:read", // Scoped to job-linked context in callers
     "integrations:manage_self",
+    "notifications:self",
   ]),
   MANAGER: new Set<Permission>([
     "candidates:read",
@@ -72,6 +74,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleCode, ReadonlySet<Permission>
     "accounts:read",
     "commercial:read_summary",
     "integrations:manage_self",
+    "notifications:self",
     "audit:read_team",
   ]),
   HR: new Set<Permission>([
@@ -79,6 +82,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleCode, ReadonlySet<Permission>
     "hr:read",
     "hr:write",
     "integrations:manage_self",
+    "notifications:self",
     "audit:read_hr",
   ]),
   ACCOUNT_TEAM: new Set<Permission>([
@@ -96,6 +100,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleCode, ReadonlySet<Permission>
     "commercial:read",
     "commercial:write",
     "integrations:manage_self",
+    "notifications:self",
   ]),
   SUPER_ADMIN: new Set<Permission>(PERMISSIONS),
 };

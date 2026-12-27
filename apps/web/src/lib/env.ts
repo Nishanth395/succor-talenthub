@@ -102,6 +102,9 @@ const serverEnvSchema = z
     MS_GRAPH_REDIRECT_URI: z.string().url().optional(),
     OAUTH_STATE_SECRET: z.string().min(32).optional(),
     KMS_TOKEN_KEY_NAME: z.string().min(1).optional(),
+
+    // Phase D1: Notification delivery transport (strictly DRY_RUN until live adapters are approved)
+    EMAIL_DELIVERY_MODE: z.enum(["DRY_RUN", "GMAIL", "MS_GRAPH"]).default("DRY_RUN"),
   })
   .superRefine((env, ctx) => {
     const addIssue = (path: string, message: string) => {

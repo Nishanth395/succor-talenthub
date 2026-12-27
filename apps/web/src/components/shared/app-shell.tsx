@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "@/components/shared/auth-provider";
+import { NotificationBell } from "@/components/shared/notification-bell";
 import { Button } from "@/components/ui/button";
 import { filterNavItemsForRoles } from "@/lib/auth/navigation";
 import { ROLE_LABELS } from "@/lib/constants/roles";
@@ -173,6 +174,7 @@ export function AppShell({ children }: AppShellProps) {
             </span>
             {user ? (
               <div className="flex items-center gap-2">
+                <NotificationBell />
                 <span className="text-foreground hidden text-xs font-medium sm:inline">
                   {user.fullName}
                   {user.roles[0] ? ` · ${ROLE_LABELS[user.roles[0]]}` : ""}
