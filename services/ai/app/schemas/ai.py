@@ -51,3 +51,36 @@ class EmbedTextsResult(BaseModel):
 class EmbedTextsResponse(BaseModel):
     data: EmbedTextsResult
     meta: ResponseMeta
+
+
+class MatchExplanationRequest(BaseModel):
+    """PII-minimized request for assistive explanation of a deterministic match score."""
+
+    job_title: str = Field(min_length=2, max_length=160)
+    job_summary: str = Field(default="", max_length=4000)
+    candidate_title: str | None = Field(default=None, max_length=160)
+    candidate_experience_years: float | None = Field(default=None, ge=0, le=60)
+    overall_score: float | None = Field(default=None, ge=0, le=100)
+    matched_required_skills: list[str] = Field(default_factory=list, max_length=40)
+    missing_required_skills: list[str] = Field(default_factory=list, max_length=40)
+    matched_preferred_skills: list[str] = Field(default_factory=list, max_length=40)
+    unknown_dimensions: list[str] = Field(default_factory=list, max_length=10)
+
+
+class MatchExplanationContent(BaseModel):
+    summary: str = Field(max_length=1200)
+    facts_observed: list[str] = Field(default_factory=list, max_length=12)
+    inferred_notes: list[str] = Field(default_factory=list, max_length=12)
+    unknowns_to_verify: list[str] = Field(default_factory=list, max_length=12)
+
+
+class MatchExplanationResult(BaseModel):
+    provider: str
+    model: str
+    requires_human_review: bool = True
+    explanation: MatchExplanationContent
+
+
+class MatchExplanationResponse(BaseModel):
+    data: MatchExplanationResult
+    meta: ResponseMeta

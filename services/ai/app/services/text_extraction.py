@@ -30,3 +30,39 @@ def build_resume_parse_prompt(sanitized_text: str) -> str:
         f"{sanitized_text}\n"
         "</resume_text>"
     )
+
+
+def build_match_explanation_prompt(
+    *,
+    job_title: str,
+    job_summary: str,
+    candidate_title: str | None,
+    candidate_experience_years: float | None,
+    overall_score: float | None,
+    matched_required_skills: list[str],
+    missing_required_skills: list[str],
+    matched_preferred_skills: list[str],
+    unknown_dimensions: list[str],
+) -> str:
+    """Builds a PII-free, guardrail-enforced prompt for match explanation only."""
+    exp_display = (
+        str(candidate_experience_years) if candidate_experience_years is not None else "Unknown"
+    )
+    score_display = str(overall_score) if overall_score is not None else "Insufficient data"
+    return (
+        "You are an assistive recruitment analyst. Explain the pre-computed deterministic match "
+        "in JSON with keys: summary (string), facts_observed (string[]), inferred_notes "
+        "(string[]), unknowns_to_verify (string[]). "
+        "STRICT RULES: Do NOT recalculate or change overall_score. Do NOT fabricate skills or "
+        "experience. Do NOT recommend automatic rejection or hiring. Clearly separate factual "
+        "profile/skill matches from inferred overlap and unknown dimensions.\n\n"
+        f"Job Title: {job_title}\n"
+        f"Job Summary: {job_summary}\n"
+        f"Candidate Title (anonymized): {candidate_title or 'Unknown'}\n"
+        f"Experience Years: {exp_display}\n"
+        f"Deterministic Score: {score_display}\n"
+        f"Matched Required Skills: {', '.join(matched_required_skills) or 'None'}\n"
+        f"Missing Required Skills: {', '.join(missing_required_skills) or 'None'}\n"
+        f"Matched Preferred Skills: {', '.join(matched_preferred_skills) or 'None'}\n"
+        f"Unknown Dimensions: {', '.join(unknown_dimensions) or 'None'}\n"
+    )

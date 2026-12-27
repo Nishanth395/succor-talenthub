@@ -76,6 +76,54 @@ export default function JobDetailPage() {
   const [submitNotes, setSubmitNotes] = React.useState("");
   const [recruiterOptions, setRecruiterOptions] = React.useState<SelectOption[]>([]);
   const [candidateOptions, setCandidateOptions] = React.useState<SelectOption[]>([]);
+  const [benchMatches, setBenchMatches] = React.useState<
+    Array<{
+      candidateId: string;
+      fullName: string;
+      currentTitle: string | null;
+      totalExperienceYears: number | null;
+      availabilityStatus: string;
+      employmentPreferences: string[];
+      overallScore: number | null;
+      evaluabilityCoverage: number;
+      matchedRequiredSkills: Array<{ skill: string }>;
+      missingRequiredSkills: string[];
+    }>
+  >([]);
+  const [benchLoading, setBenchLoading] = React.useState(false);
+  const [benchLoaded, setBenchLoaded] = React.useState(false);
+
+  const canViewBenchMatches = Boolean(
+    user &&
+    (user.roles.includes("RECRUITER") ||
+      user.roles.includes("MANAGER") ||
+      user.roles.includes("SUPER_ADMIN")),
+  );
+
+  async function handleLoadBenchMatches() {
+    setBenchLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/v1/jobs/${jobId}/matches?benchOnly=true&limit=10`, {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as {
+          error?: { message?: string };
+        } | null;
+        setError(body?.error?.message ?? "Unable to evaluate bench matches.");
+        return;
+      }
+      const json = (await res.json()) as {
+        data?: { matches?: typeof benchMatches };
+      };
+      setBenchMatches(json.data?.matches ?? []);
+      setBenchLoaded(true);
+    } finally {
+      setBenchLoading(false);
+    }
+  }
 
   const canAssign = Boolean(user?.permissions.includes("jobs:assign"));
   const isAssignedToThisJob = Boolean(
@@ -469,6 +517,101 @@ export default function JobDetailPage() {
                 )}
               </CardContent>
             </Card>
+
+            {canViewBenchMatches ? (
+              <Card>
+                <CardHeader className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+                  <div>
+                    <CardTitle className="text-base">Matching Bench Resources</CardTitle>
+                    <CardDescription>
+                      Deterministic ranking of available bench candidates against this job&apos;s
+                      skills and requirements. Always requires human review.
+                    </CardDescription>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={benchLoading}
+                      onClick={() => void handleLoadBenchMatches()}
+                    >
+                      {benchLoading
+                        ? "Evaluating..."
+                        : benchLoaded
+                          ? "Refresh"
+                          : "Find Bench Matches"}
+                    </Button>
+                    <Link
+                      href="/search"
+                      className="border-input bg-background hover:bg-accent inline-flex h-8 items-center rounded-md border px-3 text-xs font-medium"
+                    >
+                      Full Matcher
+                    </Link>
+                  </div>
+                </CardHeader>
+                {benchLoaded ? (
+                  <CardContent>
+                    {benchMatches.length === 0 ? (
+                      <p className="text-muted-foreground text-xs">
+                        No bench candidates matched or marked on bench yet.
+                      </p>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead className="text-muted-foreground border-b">
+                            <tr>
+                              <th className="py-2 pr-3 font-medium">Candidate</th>
+                              <th className="py-2 pr-3 font-medium">Match</th>
+                              <th className="py-2 pr-3 font-medium">Skills Covered</th>
+                              <th className="py-2 pr-3 font-medium">Experience</th>
+                              <th className="py-2 font-medium">Availability & Prefs</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y">
+                            {benchMatches.map((bm) => (
+                              <tr key={bm.candidateId}>
+                                <td className="py-2 pr-3">
+                                  <Link
+                                    href={`/candidates/${bm.candidateId}`}
+                                    className="font-medium hover:underline"
+                                  >
+                                    {bm.fullName}
+                                  </Link>
+                                  <p className="text-muted-foreground">{bm.currentTitle ?? "—"}</p>
+                                </td>
+                                <td className="py-2 pr-3 font-mono font-semibold">
+                                  {bm.overallScore !== null ? `${bm.overallScore}%` : "N/A"}
+                                  <span className="text-muted-foreground block text-[10px] font-normal">
+                                    {bm.evaluabilityCoverage}% data
+                                  </span>
+                                </td>
+                                <td className="py-2 pr-3">
+                                  {bm.matchedRequiredSkills.length}/
+                                  {bm.matchedRequiredSkills.length +
+                                    bm.missingRequiredSkills.length}{" "}
+                                  req
+                                </td>
+                                <td className="py-2 pr-3">
+                                  {bm.totalExperienceYears !== null
+                                    ? `${bm.totalExperienceYears} yrs`
+                                    : "Unknown"}
+                                </td>
+                                <td className="py-2">
+                                  {bm.availabilityStatus.replaceAll("_", " ")}
+                                  {bm.employmentPreferences.length > 0
+                                    ? ` · ${bm.employmentPreferences.join("/")}`
+                                    : ""}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </CardContent>
+                ) : null}
+              </Card>
+            ) : null}
           </>
         ) : null}
       </div>

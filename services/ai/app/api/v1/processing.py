@@ -9,6 +9,10 @@ from app.schemas.ai import (
     EmbedTextsRequest,
     EmbedTextsResponse,
     EmbedTextsResult,
+    MatchExplanationContent,
+    MatchExplanationRequest,
+    MatchExplanationResponse,
+    MatchExplanationResult,
     ParsedResumeProfile,
     ParseResumeRequest,
     ParseResumeResponse,
@@ -17,6 +21,7 @@ from app.schemas.ai import (
 from app.schemas.common import ResponseMeta
 from app.services.providers.factory import build_embedding_provider, build_llm_provider
 from app.services.text_extraction import (
+    build_match_explanation_prompt,
     build_resume_parse_prompt,
     compute_content_hash,
     sanitize_resume_text,
@@ -93,6 +98,51 @@ async def embed_texts(
             model=provider.metadata.model,
             dimensions=dimensions,
             embeddings=vectors,
+        ),
+        meta=ResponseMeta(request_id=request_id),
+    )
+
+
+@processing_router.post("/match/explain", response_model=MatchExplanationResponse)
+async def explain_match(
+    request: Request,
+    payload: MatchExplanationRequest,
+    _caller: Annotated[VerifiedCaller, Depends(require_service_auth)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> MatchExplanationResponse:
+    """Generates a PII-minimized assistive narrative explaining a deterministic score.
+
+    Never overrides the numeric score, never fabricates candidate attributes, and fails
+    closed when `AI_ALLOW_DOCUMENT_PROCESSING` is False.
+    """
+    request_id = getattr(request.state, "request_id", "req_unknown")
+    llm = build_llm_provider(settings)
+    sanitized_summary = sanitize_resume_text(payload.job_summary, max_chars=2500)
+    raw = await llm.generate_structured_json(
+        prompt=build_match_explanation_prompt(
+            job_title=sanitize_resume_text(payload.job_title, max_chars=160),
+            job_summary=sanitized_summary,
+            candidate_title=(
+                sanitize_resume_text(payload.candidate_title, max_chars=160)
+                if payload.candidate_title
+                else None
+            ),
+            candidate_experience_years=payload.candidate_experience_years,
+            overall_score=payload.overall_score,
+            matched_required_skills=payload.matched_required_skills,
+            missing_required_skills=payload.missing_required_skills,
+            matched_preferred_skills=payload.matched_preferred_skills,
+            unknown_dimensions=payload.unknown_dimensions,
+        ),
+        schema_name="MatchExplanationContent",
+    )
+    explanation = MatchExplanationContent.model_validate(raw)
+    return MatchExplanationResponse(
+        data=MatchExplanationResult(
+            provider=llm.metadata.provider,
+            model=llm.metadata.model,
+            requires_human_review=True,
+            explanation=explanation,
         ),
         meta=ResponseMeta(request_id=request_id),
     )

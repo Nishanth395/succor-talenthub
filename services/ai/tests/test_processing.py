@@ -131,3 +131,76 @@ def test_embeddings_returns_vectors_with_stub_provider() -> None:
     assert body["dimensions"] == 4
     assert len(body["embeddings"]) == 2
     assert AsyncMock() is not None
+
+
+class _StubMatchExplainLLM(LLMProvider):
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata(provider="vertex_ai", model="stub-llm", location="asia-south1")
+
+    async def generate_structured_json(self, *, prompt: str, schema_name: str) -> dict[str, object]:
+        assert schema_name == "MatchExplanationContent"
+        assert "Do NOT recalculate or change overall_score" in prompt
+        return {
+            "summary": "Strong factual skill alignment on Python and PySpark.",
+            "facts_observed": ["Matched required skills: Python, PySpark"],
+            "inferred_notes": ["Title aligns closely with Data Engineer"],
+            "unknowns_to_verify": ["Availability date not confirmed"],
+        }
+
+
+def test_match_explain_rejects_unauthenticated_when_auth_enabled() -> None:
+    settings = Settings(
+        app_env="local",
+        ai_service_auth_required=True,
+        ai_allowed_invokers=["talenthub-web@succor-talenthub.iam.gserviceaccount.com"],
+    )
+    client = _make_client(settings)
+    res = client.post(
+        "/v1/match/explain",
+        json={"job_title": "Data Engineer", "overall_score": 82.5},
+    )
+    assert res.status_code == 401
+
+
+def test_match_explain_fails_closed_when_compliance_gate_disabled() -> None:
+    settings = Settings(
+        app_env="local",
+        ai_service_auth_required=False,
+        ai_allow_document_processing=False,
+    )
+    client = _make_client(settings)
+    res = client.post(
+        "/v1/match/explain",
+        json={"job_title": "Data Engineer", "overall_score": 82.5},
+    )
+    assert res.status_code == 503
+    assert res.json()["error"]["code"] == "DOCUMENT_PROCESSING_DISABLED"
+
+
+def test_match_explain_returns_structured_explanation_with_stub_provider() -> None:
+    settings = Settings(
+        app_env="local",
+        ai_service_auth_required=False,
+        ai_allow_document_processing=True,
+    )
+    client = _make_client(settings)
+    with patch("app.api.v1.processing.build_llm_provider", return_value=_StubMatchExplainLLM()):
+        res = client.post(
+            "/v1/match/explain",
+            json={
+                "job_title": "Data Engineer",
+                "job_summary": "ETL pipelines on Snowflake",
+                "candidate_title": "Senior Data Engineer",
+                "candidate_experience_years": 6.0,
+                "overall_score": 85.0,
+                "matched_required_skills": ["Python", "PySpark"],
+                "missing_required_skills": ["SQL"],
+                "matched_preferred_skills": ["Snowflake"],
+                "unknown_dimensions": ["availability"],
+            },
+        )
+    assert res.status_code == 200
+    data = res.json()["data"]
+    assert data["requires_human_review"] is True
+    assert "Python" in data["explanation"]["summary"]

@@ -724,3 +724,43 @@ export const emailMessages = pgTable(
     index("idx_email_messages_connection_received").on(table.oauthConnectionId, table.receivedAt),
   ],
 );
+
+/**
+ * Phase C: Human review ledger over deterministic + AI-assisted match recommendations.
+ * Never duplicates candidates or triggers automated rejections.
+ */
+export const candidateMatchReviews = pgTable(
+  "candidate_match_reviews",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    jobId: uuid("job_id").references(() => jobs.id, { onDelete: "cascade" }),
+    candidateId: uuid("candidate_id")
+      .notNull()
+      .references(() => candidates.id, { onDelete: "restrict" }),
+    resumeVersionId: uuid("resume_version_id").references(() => resumeVersions.id, {
+      onDelete: "set null",
+    }),
+    overallScore: numeric("overall_score", { precision: 5, scale: 2 }),
+    evaluabilityCoverage: numeric("evaluability_coverage", { precision: 5, scale: 2 })
+      .default("0")
+      .notNull(),
+    scoringWeights: jsonb("scoring_weights").$type<Record<string, number>>().default({}).notNull(),
+    scoreBreakdown: jsonb("score_breakdown").$type<Record<string, unknown>>().default({}).notNull(),
+    reviewStatus: text("review_status").default("PENDING_REVIEW").notNull(),
+    reviewerNotes: text("reviewer_notes"),
+    explanationSource: text("explanation_source").default("DETERMINISTIC").notNull(),
+    reviewedBy: uuid("reviewed_by").references(() => users.id, { onDelete: "set null" }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_candidate_match_reviews_job_cand").on(
+      table.jobId,
+      table.candidateId,
+      table.createdAt,
+    ),
+    index("idx_candidate_match_reviews_status").on(table.reviewStatus, table.createdAt),
+    index("idx_candidate_match_reviews_candidate").on(table.candidateId, table.createdAt),
+  ],
+);

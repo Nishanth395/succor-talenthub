@@ -57,6 +57,13 @@
       "when": 1798305000000,
       "tag": "0007_phase_b_candidate_enrichment",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798345000000,
+      "tag": "0008_phase_c_matching_reviews",
+      "breakpoints": true
     }
   ]
 }
