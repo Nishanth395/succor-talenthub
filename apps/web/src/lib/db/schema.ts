@@ -842,3 +842,85 @@ export const organizationSettings = pgTable("organization_settings", {
   value: jsonb("value").$type<unknown>().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
+
+/**
+ * Phase D2: Shared Automation Engine (schedules, runs, dead-letter queue).
+ * Runtime DB role receives SELECT, INSERT, UPDATE only (no DELETE).
+ */
+export const automationSchedules = pgTable(
+  "automation_schedules",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    jobKey: text("job_key").notNull().unique(),
+    name: text("name").notNull(),
+    description: text("description"),
+    enabled: boolean("enabled").default(false).notNull(),
+    scheduleType: text("schedule_type").default("CRON").notNull(),
+    cronExpression: text("cron_expression"),
+    timezone: text("timezone").default("Asia/Kolkata").notNull(),
+    configuration: jsonb("configuration").$type<Record<string, unknown>>().default({}).notNull(),
+    nextRunAt: timestamp("next_run_at", { withTimezone: true }),
+    lastRunAt: timestamp("last_run_at", { withTimezone: true }),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("idx_automation_schedules_enabled_next").on(table.enabled, table.nextRunAt)],
+);
+
+export const automationRuns = pgTable(
+  "automation_runs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    scheduleId: uuid("schedule_id").references(() => automationSchedules.id, {
+      onDelete: "set null",
+    }),
+    jobKey: text("job_key").notNull(),
+    executionType: text("execution_type").default("DRY_RUN").notNull(),
+    status: text("status").default("PENDING").notNull(),
+    idempotencyKey: text("idempotency_key").notNull().unique(),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    durationMs: integer("duration_ms"),
+    attemptNumber: integer("attempt_number").default(1).notNull(),
+    triggeredBy: uuid("triggered_by").references(() => users.id, { onDelete: "set null" }),
+    inputSummary: jsonb("input_summary").$type<Record<string, unknown>>().default({}).notNull(),
+    resultSummary: jsonb("result_summary").$type<Record<string, unknown>>().default({}).notNull(),
+    errorCode: text("error_code"),
+    errorMessage: text("error_message"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_automation_runs_job_status").on(table.jobKey, table.status, table.createdAt),
+    index("idx_automation_runs_schedule_created").on(table.scheduleId, table.createdAt),
+    index("idx_automation_runs_created_at").on(table.createdAt),
+  ],
+);
+
+export const automationDeadLetters = pgTable(
+  "automation_dead_letters",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    automationRunId: uuid("automation_run_id")
+      .notNull()
+      .unique()
+      .references(() => automationRuns.id, { onDelete: "restrict" }),
+    jobKey: text("job_key").notNull(),
+    failureReason: text("failure_reason").notNull(),
+    failureDetails: jsonb("failure_details").$type<Record<string, unknown>>().default({}).notNull(),
+    originalPayload: jsonb("original_payload")
+      .$type<Record<string, unknown>>()
+      .default({})
+      .notNull(),
+    retryCount: integer("retry_count").default(0).notNull(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    resolvedBy: uuid("resolved_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_automation_dead_letters_unresolved").on(table.resolvedAt, table.createdAt),
+    index("idx_automation_dead_letters_job_created").on(table.jobKey, table.createdAt),
+  ],
+);

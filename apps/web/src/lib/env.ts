@@ -105,6 +105,11 @@ const serverEnvSchema = z
 
     // Phase D1: Notification delivery transport (strictly DRY_RUN until live adapters are approved)
     EMAIL_DELIVERY_MODE: z.enum(["DRY_RUN", "GMAIL", "MS_GRAPH"]).default("DRY_RUN"),
+
+    // Phase D2: Shared automation engine & internal OIDC scheduler auth (fail closed)
+    AUTOMATION_EXECUTION_MODE: z.enum(["DRY_RUN", "PRODUCTION"]).default("DRY_RUN"),
+    SCHEDULER_OIDC_AUDIENCE: z.string().url().optional(),
+    SCHEDULER_ALLOWED_SERVICE_ACCOUNTS: z.string().optional(),
   })
   .superRefine((env, ctx) => {
     const addIssue = (path: string, message: string) => {

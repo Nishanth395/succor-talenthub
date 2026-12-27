@@ -52,6 +52,11 @@ export const NAV_ACCESS_RULES: readonly NavAccessRule[] = [
     href: "/admin/users",
     allowedRoles: ["SUPER_ADMIN"],
   },
+  {
+    label: "Automations",
+    href: "/admin/automations",
+    allowedRoles: ["SUPER_ADMIN"],
+  },
 ];
 
 /**

@@ -71,6 +71,13 @@
       "when": 1798360000000,
       "tag": "0009_phase_d_notifications_core",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798375000000,
+      "tag": "0010_phase_d_automation_workflows",
+      "breakpoints": true
     }
   ]
 }

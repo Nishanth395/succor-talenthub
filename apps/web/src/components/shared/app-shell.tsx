@@ -7,6 +7,7 @@ import {
   Briefcase,
   Building2,
   ClipboardList,
+  Clock,
   LayoutDashboard,
   Mail,
   Menu,
@@ -40,6 +41,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Integrations", href: "/integrations", icon: Mail, phase: "Phase 8" },
   { label: "Audit Logs", href: "/audit-logs", icon: ClipboardList, phase: "Phase 7" },
   { label: "Admin", href: "/admin/users", icon: ShieldCheck, phase: "Phase 2" },
+  { label: "Automations", href: "/admin/automations", icon: Clock, phase: "Phase D2" },
 ];
 
 export interface AppShellProps {
