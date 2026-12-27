@@ -9,6 +9,7 @@
  * - Always returns `requiresHumanReview: true`. Never triggers automatic rejection.
  */
 
+import { ValidationError } from "@/lib/errors";
 import type { AvailabilityStatus, EmploymentPreference } from "@/modules/candidates/schemas";
 
 export interface MatchingWeights {
@@ -30,6 +31,85 @@ export const DEFAULT_MATCHING_WEIGHTS: Readonly<MatchingWeights> = {
   availability: 0.05,
   location: 0.05,
 };
+
+export const LOW_EVIDENCE_COVERAGE_THRESHOLD = 50;
+export const HIGH_EVIDENCE_COVERAGE_THRESHOLD = 80;
+
+export type ConfidenceLevel = "HIGH" | "MEDIUM" | "LOW";
+
+export function classifyConfidenceLevel(evaluabilityCoverage: number): ConfidenceLevel {
+  if (evaluabilityCoverage < LOW_EVIDENCE_COVERAGE_THRESHOLD) return "LOW";
+  if (evaluabilityCoverage < HIGH_EVIDENCE_COVERAGE_THRESHOLD) return "MEDIUM";
+  return "HIGH";
+}
+
+/**
+ * Merges custom overrides with defaults and validates strictly:
+ * - Rejects negative, > 1, NaN, or Infinity values on every dimension.
+ * - Rejects zero-sum effective weights so scoring can never silently return null.
+ */
+export function validateMatchingWeights(customWeights?: Partial<MatchingWeights>): MatchingWeights {
+  const merged: MatchingWeights = {
+    requiredSkills: customWeights?.requiredSkills ?? DEFAULT_MATCHING_WEIGHTS.requiredSkills,
+    preferredSkills: customWeights?.preferredSkills ?? DEFAULT_MATCHING_WEIGHTS.preferredSkills,
+    relevantExperience:
+      customWeights?.relevantExperience ?? DEFAULT_MATCHING_WEIGHTS.relevantExperience,
+    titleRelevance: customWeights?.titleRelevance ?? DEFAULT_MATCHING_WEIGHTS.titleRelevance,
+    employmentPreference:
+      customWeights?.employmentPreference ?? DEFAULT_MATCHING_WEIGHTS.employmentPreference,
+    availability: customWeights?.availability ?? DEFAULT_MATCHING_WEIGHTS.availability,
+    location: customWeights?.location ?? DEFAULT_MATCHING_WEIGHTS.location,
+  };
+
+  let sum = 0;
+  for (const [key, value] of Object.entries(merged) as Array<[DimensionKey, number]>) {
+    if (typeof value !== "number" || !Number.isFinite(value)) {
+      throw new ValidationError(`Invalid matching weight for "${key}".`, [
+        { field: `weights.${key}`, issue: "Weight must be a finite number between 0 and 1." },
+      ]);
+    }
+    if (value < 0 || value > 1) {
+      throw new ValidationError(`Matching weight for "${key}" is out of range.`, [
+        { field: `weights.${key}`, issue: "Weight must be between 0 and 1." },
+      ]);
+    }
+    sum += value;
+  }
+
+  if (sum <= 0) {
+    throw new ValidationError("Effective matching weights must sum to greater than zero.", [
+      { field: "weights", issue: "At least one effective weight must be greater than zero." },
+    ]);
+  }
+
+  return merged;
+}
+
+/**
+ * Evidence-aware ranking policy:
+ * 1. Scored candidates rank above unscored (`overallScore === null`).
+ * 2. Candidates with sufficient evidence (`evaluabilityCoverage >= 50%`) rank ahead of
+ *    low-evidence candidates (`evaluabilityCoverage < 50%`) so sparse profiles do not
+ *    leapfrog thoroughly evaluated matches on a high partial percentage alone.
+ * 3. Within the same evidence tier, rank by `overallScore DESC`, then `evaluabilityCoverage DESC`.
+ */
+export function compareMatchesByEvidence(
+  a: Pick<MatchScoreResult, "overallScore" | "evaluabilityCoverage">,
+  b: Pick<MatchScoreResult, "overallScore" | "evaluabilityCoverage">,
+): number {
+  const hasScoreA = a.overallScore !== null;
+  const hasScoreB = b.overallScore !== null;
+  if (hasScoreA !== hasScoreB) return hasScoreB ? 1 : -1;
+  if (!hasScoreA && !hasScoreB) return b.evaluabilityCoverage - a.evaluabilityCoverage;
+
+  const sufficientA = a.evaluabilityCoverage >= LOW_EVIDENCE_COVERAGE_THRESHOLD;
+  const sufficientB = b.evaluabilityCoverage >= LOW_EVIDENCE_COVERAGE_THRESHOLD;
+  if (sufficientA !== sufficientB) return sufficientB ? 1 : -1;
+
+  const scoreDiff = (b.overallScore ?? -1) - (a.overallScore ?? -1);
+  if (scoreDiff !== 0) return scoreDiff;
+  return b.evaluabilityCoverage - a.evaluabilityCoverage;
+}
 
 export type DimensionKey = keyof MatchingWeights;
 export type DimensionStatus = "EVALUATED" | "UNKNOWN" | "NOT_APPLICABLE";
@@ -86,6 +166,7 @@ export interface MatchScoreResult {
   candidateId: string;
   overallScore: number | null; // 0..100 rounded to 1 decimal, null if nothing evaluable
   evaluabilityCoverage: number; // 0..100 percentage of applicable weight that could be evaluated
+  confidenceLevel: ConfidenceLevel;
   matchedRequiredSkills: SkillMatchDetail[];
   missingRequiredSkills: string[];
   matchedPreferredSkills: SkillMatchDetail[];
@@ -410,17 +491,7 @@ export function evaluateCandidateMatch(
   candidate: MatchCandidateInput,
   customWeights?: Partial<MatchingWeights>,
 ): MatchScoreResult {
-  const weights: MatchingWeights = {
-    requiredSkills: customWeights?.requiredSkills ?? DEFAULT_MATCHING_WEIGHTS.requiredSkills,
-    preferredSkills: customWeights?.preferredSkills ?? DEFAULT_MATCHING_WEIGHTS.preferredSkills,
-    relevantExperience:
-      customWeights?.relevantExperience ?? DEFAULT_MATCHING_WEIGHTS.relevantExperience,
-    titleRelevance: customWeights?.titleRelevance ?? DEFAULT_MATCHING_WEIGHTS.titleRelevance,
-    employmentPreference:
-      customWeights?.employmentPreference ?? DEFAULT_MATCHING_WEIGHTS.employmentPreference,
-    availability: customWeights?.availability ?? DEFAULT_MATCHING_WEIGHTS.availability,
-    location: customWeights?.location ?? DEFAULT_MATCHING_WEIGHTS.location,
-  };
+  const weights = validateMatchingWeights(customWeights);
 
   const reqSkills = dedupeSkills(job.requiredSkills);
   const prefSkills = dedupeSkills(job.preferredSkills);
@@ -620,11 +691,13 @@ export function evaluateCandidateMatch(
 
   const evaluabilityCoverage =
     applicableTotal > 0 ? Math.round((evaluatedTotal / applicableTotal) * 100) : 0;
+  const confidenceLevel = classifyConfidenceLevel(evaluabilityCoverage);
 
   return {
     candidateId: candidate.candidateId,
     overallScore,
     evaluabilityCoverage,
+    confidenceLevel,
     matchedRequiredSkills: reqEval.matched,
     missingRequiredSkills: reqEval.missing,
     matchedPreferredSkills: prefEval.matched,

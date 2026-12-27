@@ -4,6 +4,7 @@ import {
   EMPLOYMENT_PREFERENCES,
   EXPERIENCE_BANDS,
 } from "@/modules/candidates/schemas";
+import { DEFAULT_MATCHING_WEIGHTS } from "@/modules/matching/scoring";
 
 export const MATCH_REVIEW_STATUSES = [
   "PENDING_REVIEW",
@@ -132,10 +133,29 @@ export const matchCandidatesRequestSchema = z
     limit: z.number().int().min(1).max(100).default(25),
   })
   .strict()
-  .refine(
-    (d) => Boolean(d.jobId || d.title || (d.requiredSkills && d.requiredSkills.length > 0)),
-    "Provide a jobId or job title / required skills to evaluate matches.",
-  );
+  .superRefine((d, ctx) => {
+    if (!d.jobId && !d.title && !(d.requiredSkills && d.requiredSkills.length > 0)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Provide a jobId or job title / required skills to evaluate matches.",
+      });
+    }
+    if (d.weights) {
+      const merged = {
+        ...DEFAULT_MATCHING_WEIGHTS,
+        ...Object.fromEntries(Object.entries(d.weights).filter(([, v]) => v !== undefined)),
+      };
+      const sum = Object.values(merged).reduce((acc, v) => acc + v, 0);
+      if (!Number.isFinite(sum) || sum <= 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["weights"],
+          message:
+            "Effective matching weights (after merging defaults) must sum to greater than zero.",
+        });
+      }
+    }
+  });
 
 export const createMatchReviewSchema = z
   .object({

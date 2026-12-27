@@ -93,6 +93,7 @@ interface RankedMatch {
   latestResumeVersionId: string | null;
   overallScore: number | null;
   evaluabilityCoverage: number;
+  confidenceLevel?: "HIGH" | "MEDIUM" | "LOW";
   matchedRequiredSkills: Array<{ skill: string; evidenceType: string }>;
   missingRequiredSkills: string[];
   matchedPreferredSkills: Array<{ skill: string; evidenceType: string }>;
@@ -543,7 +544,7 @@ export default function IntelligentSearchPage() {
                         onChange={(e) => setBRequired(e.target.value)}
                       />
                       <Input
-                        placeholder="Preferred skills (OR group)"
+                        placeholder="Preferred skills (optional — kept out of AND filters)"
                         value={bPreferred}
                         onChange={(e) => setBPreferred(e.target.value)}
                       />
@@ -1130,6 +1131,14 @@ export default function IntelligentSearchPage() {
                                   <Badge variant="outline">
                                     {formatAvailabilityStatus(m.availabilityStatus)}
                                   </Badge>
+                                  {m.evaluabilityCoverage < 50 ? (
+                                    <Badge
+                                      variant="outline"
+                                      className="border-amber-500/50 bg-amber-50 text-amber-800 dark:bg-amber-950/30 dark:text-amber-300"
+                                    >
+                                      Low Evidence — Verify Manually
+                                    </Badge>
+                                  ) : null}
                                 </div>
                                 <CardDescription className="text-xs">
                                   {m.currentTitle ?? "Title unknown"}

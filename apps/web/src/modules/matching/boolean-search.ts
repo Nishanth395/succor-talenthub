@@ -155,7 +155,9 @@ export interface GeneratedBooleanQuery {
 
 /**
  * Builds an editable, readable multi-line Boolean query from structured job inputs.
- * Preferred skills are included as an OR group when supplied separately or as technologies.
+ * Preferred skills are kept strictly optional in `metadata.preferredSkillsNote` and are
+ * NOT added as mandatory AND filters (only emitted as a standalone OR group if no title,
+ * required skill, or technology was supplied at all).
  */
 export function generateBooleanQuery(input: BooleanSearchInput): GeneratedBooleanQuery {
   const titles = cleanTerms([
@@ -176,9 +178,7 @@ export function generateBooleanQuery(input: BooleanSearchInput): GeneratedBoolea
   if (technologies.length > 0) {
     clauses.push(formatOrGroup(technologies));
   }
-  if (preferred.length > 0 && required.length === 0 && technologies.length === 0) {
-    clauses.push(formatOrGroup(preferred));
-  } else if (preferred.length > 0) {
+  if (clauses.length === 0 && preferred.length > 0) {
     clauses.push(formatOrGroup(preferred));
   }
   if (locationTerms.length > 0) {
@@ -225,6 +225,8 @@ export interface BooleanValidationResult {
   ast?: BooleanAstNode;
   tokens: BooleanToken[];
 }
+
+export const MAX_PAREN_DEPTH = 12;
 
 export function tokenizeBooleanQuery(rawQuery: string): {
   tokens: BooleanToken[];
@@ -343,6 +345,7 @@ export function validateBooleanQuery(rawQuery: string): BooleanValidationResult 
   }
 
   let pos = 0;
+  let parenDepth = 0;
   const peek = () => tokens[pos];
   const consume = () => tokens[pos++];
 
@@ -420,6 +423,11 @@ export function validateBooleanQuery(rawQuery: string): BooleanValidationResult 
     }
     if (next.type === "LPAREN") {
       consume();
+      parenDepth += 1;
+      if (parenDepth > MAX_PAREN_DEPTH) {
+        errors.push(`Maximum parenthesis nesting depth (${MAX_PAREN_DEPTH}) exceeded.`);
+        return null;
+      }
       if (peek()?.type === "RPAREN") {
         errors.push("Empty parentheses () are not allowed.");
         return null;
@@ -431,6 +439,7 @@ export function validateBooleanQuery(rawQuery: string): BooleanValidationResult 
         return null;
       }
       consume();
+      parenDepth -= 1;
       return expr;
     }
     if (next.type === "RPAREN") {

@@ -17,10 +17,11 @@ import type {
   ResourceSearchQuery,
 } from "@/modules/matching/schemas";
 import {
-  DEFAULT_MATCHING_WEIGHTS,
+  compareMatchesByEvidence,
   evaluateCandidateMatch,
   type MatchJobCriteria,
   type MatchScoreResult,
+  validateMatchingWeights,
 } from "@/modules/matching/scoring";
 
 export interface RankedCandidateMatch extends MatchScoreResult {
@@ -103,6 +104,7 @@ export function createMatchingService(deps: MatchingServiceDeps) {
       requestId: string,
     ): Promise<EvaluateMatchesResponse> {
       assertUnrestrictedRead(actor);
+      const effectiveWeights = validateMatchingWeights(input.weights);
 
       let jobCriteria: MatchJobCriteria & { jobId?: string; jobCode?: string };
       if (input.jobId) {
@@ -154,7 +156,7 @@ export function createMatchingService(deps: MatchingServiceDeps) {
 
       const scored: RankedCandidateMatch[] = candidatesPool
         .map((cand) => {
-          const result = evaluateCandidateMatch(jobCriteria, cand, input.weights);
+          const result = evaluateCandidateMatch(jobCriteria, cand, effectiveWeights);
           return {
             ...result,
             fullName: cand.fullName,
@@ -172,12 +174,7 @@ export function createMatchingService(deps: MatchingServiceDeps) {
             aiExplanation: null,
           };
         })
-        .sort((a, b) => {
-          const scoreA = a.overallScore ?? -1;
-          const scoreB = b.overallScore ?? -1;
-          if (scoreB !== scoreA) return scoreB - scoreA;
-          return b.evaluabilityCoverage - a.evaluabilityCoverage;
-        })
+        .sort(compareMatchesByEvidence)
         .slice(0, input.limit);
 
       let aiNotice: string | null = null;
@@ -233,10 +230,7 @@ export function createMatchingService(deps: MatchingServiceDeps) {
         },
       });
 
-      const weightsUsed: Record<string, number> = {
-        ...DEFAULT_MATCHING_WEIGHTS,
-        ...(input.weights ?? {}),
-      };
+      const weightsUsed: Record<string, number> = { ...effectiveWeights };
 
       return {
         job: jobCriteria,

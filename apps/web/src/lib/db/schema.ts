@@ -733,7 +733,7 @@ export const candidateMatchReviews = pgTable(
   "candidate_match_reviews",
   {
     id: uuid("id").defaultRandom().primaryKey(),
-    jobId: uuid("job_id").references(() => jobs.id, { onDelete: "cascade" }),
+    jobId: uuid("job_id").references(() => jobs.id, { onDelete: "set null" }),
     candidateId: uuid("candidate_id")
       .notNull()
       .references(() => candidates.id, { onDelete: "restrict" }),

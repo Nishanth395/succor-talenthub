@@ -7,7 +7,7 @@
 
 CREATE TABLE IF NOT EXISTS "candidate_match_reviews" (
   "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-  "job_id" uuid REFERENCES "public"."jobs"("id") ON DELETE cascade,
+  "job_id" uuid REFERENCES "public"."jobs"("id") ON DELETE set null,
   "candidate_id" uuid NOT NULL REFERENCES "public"."candidates"("id") ON DELETE restrict,
   "resume_version_id" uuid REFERENCES "public"."resume_versions"("id") ON DELETE set null,
   "overall_score" numeric(5, 2),
@@ -29,6 +29,9 @@ CREATE TABLE IF NOT EXISTS "candidate_match_reviews" (
   ),
   CONSTRAINT "candidate_match_reviews_score_range_check" CHECK (
     "overall_score" IS NULL OR ("overall_score" >= 0 AND "overall_score" <= 100)
+  ),
+  CONSTRAINT "candidate_match_reviews_coverage_range_check" CHECK (
+    "evaluability_coverage" >= 0 AND "evaluability_coverage" <= 100
   )
 );
 
@@ -44,3 +47,12 @@ CREATE INDEX IF NOT EXISTS "idx_candidate_match_reviews_candidate"
 -- Ensure fast skill lookup for Technology Resource Inventory (reuses candidate_skills)
 CREATE INDEX IF NOT EXISTS "idx_skills_lower_name"
   ON "skills" (lower("name"));
+
+-- Enforce append-only review history for the runtime application role when present.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'talenthub_app') THEN
+    GRANT SELECT, INSERT ON TABLE "candidate_match_reviews" TO talenthub_app;
+    REVOKE UPDATE, DELETE ON TABLE "candidate_match_reviews" FROM talenthub_app;
+  END IF;
+END $$;

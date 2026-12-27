@@ -11,14 +11,21 @@ import {
   BOOLEAN_SEARCH_TEMPLATES,
   evaluateBooleanAst,
   generateBooleanQuery,
+  MAX_PAREN_DEPTH,
   validateBooleanQuery,
 } from "@/modules/matching/boolean-search";
 import type { MatchCandidateRecord, MatchingRepository } from "@/modules/matching/repository";
-import { resourceSearchQuerySchema } from "@/modules/matching/schemas";
 import {
+  matchCandidatesRequestSchema,
+  resourceSearchQuerySchema,
+} from "@/modules/matching/schemas";
+import {
+  classifyConfidenceLevel,
+  compareMatchesByEvidence,
   DEFAULT_MATCHING_WEIGHTS,
   evaluateCandidateMatch,
   type MatchJobCriteria,
+  validateMatchingWeights,
 } from "@/modules/matching/scoring";
 import { createMatchingService } from "@/modules/matching/service";
 
@@ -409,5 +416,107 @@ describe("Phase C: migration 0008 & Drizzle journal alignment", () => {
     const sqlText = readFileSync(sqlPath, "utf8");
     expect(sqlText).toContain("candidate_match_reviews");
     expect(sqlText).toContain("idx_skills_lower_name");
+    expect(sqlText).toContain("ON DELETE set null");
+    expect(sqlText).toContain("candidate_match_reviews_coverage_range_check");
+    expect(sqlText).toContain(
+      'GRANT SELECT, INSERT ON TABLE "candidate_match_reviews" TO talenthub_app',
+    );
+    expect(sqlText).toContain(
+      'REVOKE UPDATE, DELETE ON TABLE "candidate_match_reviews" FROM talenthub_app',
+    );
+  });
+});
+
+describe("Phase C hardening: weights, confidence ranking, Boolean depth & preferred skills", () => {
+  it("rejects zero-sum, negative, extreme (>1), NaN, and Infinity weights via API schema and direct call", () => {
+    const zeroWeights = {
+      requiredSkills: 0,
+      preferredSkills: 0,
+      relevantExperience: 0,
+      titleRelevance: 0,
+      employmentPreference: 0,
+      availability: 0,
+      location: 0,
+    };
+
+    expect(
+      matchCandidatesRequestSchema.safeParse({
+        title: "Data Engineer",
+        weights: zeroWeights,
+      }).success,
+    ).toBe(false);
+
+    expect(() => validateMatchingWeights(zeroWeights)).toThrow(/greater than zero/i);
+    expect(() =>
+      evaluateCandidateMatch(makeJob(), makeCandidate(), { requiredSkills: -0.2 }),
+    ).toThrow(/out of range/i);
+    expect(() => evaluateCandidateMatch(makeJob(), makeCandidate(), { requiredSkills: 5 })).toThrow(
+      /out of range/i,
+    );
+    expect(() =>
+      evaluateCandidateMatch(makeJob(), makeCandidate(), { requiredSkills: Number.NaN }),
+    ).toThrow(/Invalid matching weight/i);
+    expect(() =>
+      evaluateCandidateMatch(makeJob(), makeCandidate(), {
+        preferredSkills: Number.POSITIVE_INFINITY,
+      }),
+    ).toThrow(/Invalid matching weight/i);
+  });
+
+  it("classifies confidence levels and ranks sufficient-evidence candidates above low-evidence scores", () => {
+    expect(classifyConfidenceLevel(0)).toBe("LOW");
+    expect(classifyConfidenceLevel(49.9)).toBe("LOW");
+    expect(classifyConfidenceLevel(50)).toBe("MEDIUM");
+    expect(classifyConfidenceLevel(79.9)).toBe("MEDIUM");
+    expect(classifyConfidenceLevel(80)).toBe("HIGH");
+    expect(classifyConfidenceLevel(100)).toBe("HIGH");
+
+    const lowEvidenceHighPct = { overallScore: 100, evaluabilityCoverage: 25 };
+    const verifiedStrong = { overallScore: 88, evaluabilityCoverage: 95 };
+    const unscored = { overallScore: null, evaluabilityCoverage: 0 };
+
+    const ranked = [unscored, lowEvidenceHighPct, verifiedStrong].sort(compareMatchesByEvidence);
+    expect(ranked).toEqual([verifiedStrong, lowEvidenceHighPct, unscored]);
+
+    const result = evaluateCandidateMatch(
+      makeJob(),
+      makeCandidate({
+        totalExperienceYears: null,
+        skills: [],
+        resumeParsedText: null,
+        employmentPreferences: [],
+        availabilityStatus: "UNKNOWN",
+        isBench: false,
+        locationCity: null,
+        locationCountry: null,
+      }),
+    );
+    expect(result.evaluabilityCoverage).toBeLessThan(50);
+    expect(result.confidenceLevel).toBe("LOW");
+  });
+
+  it("enforces MAX_PAREN_DEPTH and keeps preferred skills out of mandatory AND filters", () => {
+    const withinLimit = `${"(".repeat(MAX_PAREN_DEPTH)}Python${")".repeat(MAX_PAREN_DEPTH)}`;
+    expect(validateBooleanQuery(withinLimit).valid).toBe(true);
+
+    const tooDeep = `${"(".repeat(MAX_PAREN_DEPTH + 1)}Python${")".repeat(MAX_PAREN_DEPTH + 1)}`;
+    const deepResult = validateBooleanQuery(tooDeep);
+    expect(deepResult.valid).toBe(false);
+    expect(deepResult.errors.some((e) => e.includes(`depth (${MAX_PAREN_DEPTH})`))).toBe(true);
+
+    const generated = generateBooleanQuery({
+      jobTitle: "Data Engineer",
+      requiredSkills: ["Python"],
+      preferredSkills: ["Snowflake", "BigQuery"],
+    });
+    expect(generated.query).not.toContain("Snowflake");
+    expect(generated.query).not.toContain("BigQuery");
+    expect(generated.metadata.preferredSkillsNote).toEqual(["Snowflake", "BigQuery"]);
+
+    // When ONLY preferred skills are provided, emit a standalone OR group so query is not empty
+    const onlyPreferred = generateBooleanQuery({
+      preferredSkills: ["Snowflake", "BigQuery"],
+    });
+    expect(onlyPreferred.query).toBe("(Snowflake OR BigQuery)");
   });
 });

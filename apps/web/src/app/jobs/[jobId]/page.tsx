@@ -86,6 +86,7 @@ export default function JobDetailPage() {
       employmentPreferences: string[];
       overallScore: number | null;
       evaluabilityCoverage: number;
+      confidenceLevel?: "HIGH" | "MEDIUM" | "LOW";
       matchedRequiredSkills: Array<{ skill: string }>;
       missingRequiredSkills: string[];
     }>
@@ -584,6 +585,14 @@ export default function JobDetailPage() {
                                   <span className="text-muted-foreground block text-[10px] font-normal">
                                     {bm.evaluabilityCoverage}% data
                                   </span>
+                                  {bm.evaluabilityCoverage < 50 ? (
+                                    <Badge
+                                      variant="outline"
+                                      className="mt-1 border-amber-500/50 bg-amber-50 font-sans text-[10px] font-medium text-amber-800 dark:bg-amber-950/30 dark:text-amber-300"
+                                    >
+                                      Low Evidence — Verify Manually
+                                    </Badge>
+                                  ) : null}
                                 </td>
                                 <td className="py-2 pr-3">
                                   {bm.matchedRequiredSkills.length}/
