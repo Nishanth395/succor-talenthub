@@ -112,16 +112,22 @@ export function authorize(
       ) {
         return true;
       }
-      // Recruiters may manage jobs, move pipelines, and manage interviews ONLY when assigned.
+      // Recruiters may manage jobs, move pipelines, manage interviews, and handle timesheets ONLY when assigned.
       if (
         permission === "jobs:manage" ||
         permission === "pipeline:write" ||
-        permission === "interviews:write"
+        permission === "interviews:write" ||
+        permission === "timesheets:read" ||
+        permission === "timesheets:write" ||
+        permission === "timesheets:review_recruiter"
       ) {
         if (isAssignedToJob(actor, resource.assignedUserIds)) {
           return true;
         }
         continue;
+      }
+      if (permission === "timesheets:reports") {
+        return true;
       }
       continue;
     }
@@ -165,12 +171,16 @@ export function authorize(
         permission === "jobs:read_active" ||
         permission === "jobs:manage" ||
         permission === "pipeline:read" ||
-        permission === "interviews:read"
+        permission === "interviews:read" ||
+        permission === "timesheets:read"
       ) {
         if (managesAccount(actor, resource.accountId)) {
           return true;
         }
         continue;
+      }
+      if (permission === "timesheets:reports") {
+        return true;
       }
     }
   }

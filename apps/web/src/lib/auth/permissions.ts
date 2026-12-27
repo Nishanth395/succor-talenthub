@@ -24,6 +24,12 @@ export const PERMISSIONS = [
   "commercial:write",
   "hr:read",
   "hr:write",
+  "timesheets:read",
+  "timesheets:write",
+  "timesheets:review_recruiter",
+  "timesheets:review_manager",
+  "timesheets:approve_hr",
+  "timesheets:reports",
   "integrations:manage_self",
   "notifications:self",
   "audit:read_team",
@@ -54,6 +60,10 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleCode, ReadonlySet<Permission>
     "interviews:read",
     "interviews:write", // Scoped to assigned jobs in authorize()
     "accounts:read", // Scoped to job-linked context in callers
+    "timesheets:read", // Scoped to assigned jobs/candidates in authorize()
+    "timesheets:write", // Scoped to assigned jobs/candidates in authorize()
+    "timesheets:review_recruiter", // Scoped to assigned jobs/candidates in authorize()
+    "timesheets:reports", // Scoped to assigned jobs/candidates in callers
     "integrations:manage_self",
     "notifications:self",
   ]),
@@ -73,6 +83,10 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleCode, ReadonlySet<Permission>
     "interviews:write",
     "accounts:read",
     "commercial:read_summary",
+    "timesheets:read",
+    "timesheets:write",
+    "timesheets:review_manager",
+    "timesheets:reports",
     "integrations:manage_self",
     "notifications:self",
     "audit:read_team",
@@ -81,6 +95,9 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleCode, ReadonlySet<Permission>
     // Strictly employee & workforce management data — no candidate DB, jobs, or commercial rates.
     "hr:read",
     "hr:write",
+    "timesheets:read",
+    "timesheets:approve_hr",
+    "timesheets:reports",
     "integrations:manage_self",
     "notifications:self",
     "audit:read_hr",
@@ -99,6 +116,8 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleCode, ReadonlySet<Permission>
     "commercial:read_summary",
     "commercial:read",
     "commercial:write",
+    "timesheets:read", // Strictly scoped to managed accounts in authorize()
+    "timesheets:reports", // Strictly scoped to managed accounts in callers
     "integrations:manage_self",
     "notifications:self",
   ]),

@@ -8,6 +8,7 @@ import { useAuth } from "@/components/shared/auth-provider";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { TimesheetSummaryWidget } from "@/components/timesheets/timesheet-summary-widget";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -251,6 +252,10 @@ export default function AccountsPage() {
                 ))}
               </div>
             )}
+            <TimesheetSummaryWidget
+              title="Managed-Account Timesheets"
+              description="Approved hours, missing submissions, and weekly compliance for your managed accounts."
+            />
           </>
         )}
       </div>

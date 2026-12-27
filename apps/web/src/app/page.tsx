@@ -1,6 +1,7 @@
 import { Database, Layers, Shield, Sparkles } from "lucide-react";
 import { AppShell } from "@/components/shared/app-shell";
 import { EmptyState } from "@/components/shared/empty-state";
+import { TimesheetSummaryWidget } from "@/components/timesheets/timesheet-summary-widget";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -73,6 +74,8 @@ export default function HomePage() {
             );
           })}
         </section>
+
+        <TimesheetSummaryWidget />
 
         <EmptyState
           title="No recruitment workflows enabled yet"

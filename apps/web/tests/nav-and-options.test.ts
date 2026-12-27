@@ -27,14 +27,14 @@ describe("role-based AppShell navigation visibility", () => {
     expect(hrefs).not.toContain("/admin/users");
   });
 
-  it("isolates HR to workforce, audit logs, and self integrations only", () => {
+  it("isolates HR to workforce, timesheets, audit logs, and self integrations only", () => {
     const hrefs = filterNavItemsForRoles(allItems, ["HR"]).map((i) => i.href);
-    expect(hrefs).toEqual(["/", "/hr", "/integrations", "/audit-logs"]);
+    expect(hrefs).toEqual(["/", "/hr", "/timesheets", "/integrations", "/audit-logs"]);
   });
 
   it("hides unrestricted Candidates, Search, HR, Audit Logs, and Admin from ACCOUNT_TEAM", () => {
     const hrefs = filterNavItemsForRoles(allItems, ["ACCOUNT_TEAM"]).map((i) => i.href);
-    expect(hrefs).toEqual(["/", "/jobs", "/accounts", "/integrations"]);
+    expect(hrefs).toEqual(["/", "/jobs", "/accounts", "/timesheets", "/integrations"]);
   });
 
   it("shows all navigation links for SUPER_ADMIN", () => {

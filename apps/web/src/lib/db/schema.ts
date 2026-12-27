@@ -960,3 +960,118 @@ export const interviewConfirmations = pgTable(
     index("idx_interview_confirmations_candidate_created").on(table.candidateId, table.createdAt),
   ],
 );
+
+/**
+ * Phase D4: Weekly Timesheet Management, Review Ledger, Reminders & Escalations.
+ * Reuses `candidates`, `submissions` (as client assignments), `accounts`, `users`, and `automation_runs`.
+ */
+export const timesheets = pgTable(
+  "timesheets",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    candidateId: uuid("candidate_id")
+      .notNull()
+      .references(() => candidates.id, { onDelete: "restrict" }),
+    assignmentId: uuid("assignment_id")
+      .notNull()
+      .references(() => submissions.id, { onDelete: "restrict" }),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "restrict" }),
+    periodStart: date("period_start").notNull(),
+    periodEnd: date("period_end").notNull(),
+    expectedWeeklyHours: numeric("expected_weekly_hours", { precision: 5, scale: 2 })
+      .default("40.00")
+      .notNull(),
+    workingDays: text("working_days")
+      .array()
+      .default(["MON", "TUE", "WED", "THU", "FRI"])
+      .notNull(),
+    totalHours: numeric("total_hours", { precision: 5, scale: 2 }).default("0.00").notNull(),
+    status: text("status").default("DRAFT").notNull(),
+    submissionTokenHash: text("submission_token_hash").unique(),
+    submissionTokenExpiresAt: timestamp("submission_token_expires_at", { withTimezone: true }),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    submittedBy: uuid("submitted_by").references(() => users.id, { onDelete: "set null" }),
+    reviewedBy: uuid("reviewed_by").references(() => users.id, { onDelete: "set null" }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    approvedBy: uuid("approved_by").references(() => users.id, { onDelete: "set null" }),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    rejectionReason: text("rejection_reason"),
+    notes: text("notes"),
+    isOverdue: boolean("is_overdue").default(false).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_timesheets_account_period").on(table.accountId, table.periodStart),
+    index("idx_timesheets_status_period").on(table.status, table.periodStart),
+    index("idx_timesheets_assignment_period").on(table.assignmentId, table.periodStart),
+  ],
+);
+
+export const timesheetEntries = pgTable(
+  "timesheet_entries",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    timesheetId: uuid("timesheet_id")
+      .notNull()
+      .references(() => timesheets.id, { onDelete: "cascade" }),
+    entryDate: date("entry_date").notNull(),
+    entryType: text("entry_type").default("WORK").notNull(),
+    hours: numeric("hours", { precision: 4, scale: 2 }).default("0.00").notNull(),
+    description: text("description"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("idx_timesheet_entries_timesheet_date").on(table.timesheetId, table.entryDate)],
+);
+
+export const timesheetReviews = pgTable(
+  "timesheet_reviews",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    timesheetId: uuid("timesheet_id")
+      .notNull()
+      .references(() => timesheets.id, { onDelete: "restrict" }),
+    reviewerUserId: uuid("reviewer_user_id").references(() => users.id, { onDelete: "set null" }),
+    action: text("action").notNull(),
+    comments: text("comments"),
+    previousStatus: text("previous_status").notNull(),
+    newStatus: text("new_status").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_timesheet_reviews_timesheet_created").on(table.timesheetId, table.createdAt),
+  ],
+);
+
+export const timesheetReminderEvents = pgTable(
+  "timesheet_reminder_events",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    timesheetId: uuid("timesheet_id").references(() => timesheets.id, { onDelete: "set null" }),
+    assignmentId: uuid("assignment_id")
+      .notNull()
+      .references(() => submissions.id, { onDelete: "restrict" }),
+    candidateId: uuid("candidate_id")
+      .notNull()
+      .references(() => candidates.id, { onDelete: "restrict" }),
+    periodStart: date("period_start").notNull(),
+    reminderType: text("reminder_type").notNull(),
+    recipientType: text("recipient_type").notNull(),
+    recipientReference: text("recipient_reference").notNull(),
+    scheduledAt: timestamp("scheduled_at", { withTimezone: true }).notNull(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    deliveryStatus: text("delivery_status").default("PENDING").notNull(),
+    idempotencyKey: text("idempotency_key").notNull().unique(),
+    automationRunId: uuid("automation_run_id").references(() => automationRuns.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_timesheet_reminders_assignment_period").on(table.assignmentId, table.periodStart),
+    index("idx_timesheet_reminders_status_scheduled").on(table.deliveryStatus, table.scheduledAt),
+  ],
+);
